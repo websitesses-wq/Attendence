@@ -3,6 +3,7 @@
 let currentAttendanceData = null;
 let statusInterval = null;
 let isDemoSession = false;
+let allowProgrammaticCopy = false;
 
 // ── Dark Mode Toggle ──────────────────────────────────────────────────────────
 (function initDarkMode() {
@@ -357,13 +358,21 @@ if (copySummaryBtn) {
         if (copySummaryLabel) copySummaryLabel.textContent = 'Copy';
       }, 1800);
     } catch (_) {
-      // Clipboard fallback
+      // Clipboard fallback (only permitted path for copy event)
       const ta = document.createElement('textarea');
       ta.value = lines.join('\n');
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
       document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
+      allowProgrammaticCopy = true;
+      try {
+        ta.select();
+        document.execCommand('copy');
+      } finally {
+        allowProgrammaticCopy = false;
+        document.body.removeChild(ta);
+      }
       if (copySummaryLabel) copySummaryLabel.textContent = 'Copied!';
       setTimeout(() => {
         if (copySummaryLabel) copySummaryLabel.textContent = 'Copy';
@@ -1523,6 +1532,9 @@ document.addEventListener('keydown', (e) => {
     startY = e.clientY;
     pressTimer = setTimeout(() => {
       pressTimer = null;
+      if (typeof navigator.vibrate === 'function') {
+        try { navigator.vibrate(25); } catch (_) {}
+      }
       openQuoteModal();
     }, 600);
   });
@@ -1580,3 +1592,252 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;');
 }
+
+// ── Anti-Inspect, Anti-Select, Anti-Copy & Mobile Long-Press Vibration Guard ───
+(function initContentAndInspectProtection() {
+  const lockOverlay = document.getElementById('inspectLockOverlay');
+  const reloadBtn = document.getElementById('inspectReloadBtn');
+  let inspectLocked = false;
+  let dockedSuspectCount = 0;
+
+  if (reloadBtn) {
+    reloadBtn.addEventListener('click', () => window.location.reload());
+  }
+
+  const isEditableField = (el) => {
+    if (!el || !(el instanceof Element)) return false;
+    return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA';
+  };
+
+  const clearAnySelection = () => {
+    try {
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed) {
+        sel.removeAllRanges();
+      }
+    } catch (_) {}
+  };
+
+  const triggerInspectLock = () => {
+    if (inspectLocked) return;
+    inspectLocked = true;
+
+    if (statusInterval) {
+      clearInterval(statusInterval);
+      statusInterval = null;
+    }
+
+    // Scrub sensitive state & rendered attendance/credentials from DOM
+    currentAttendanceData = null;
+    if (emailInput) emailInput.value = '';
+    if (passwordInput) passwordInput.value = '';
+    if (coursesTableBody) coursesTableBody.innerHTML = '';
+    if (mobileCoursesBody) mobileCoursesBody.innerHTML = '';
+    if (detailSessionsList) detailSessionsList.innerHTML = '';
+    if (resultsSection) resultsSection.classList.add('hidden');
+    if (attendanceDetailModal) {
+      attendanceDetailModal.classList.add('hidden');
+      attendanceDetailModal.classList.remove('flex');
+    }
+    if (targetPickerModal) {
+      targetPickerModal.classList.add('hidden');
+      targetPickerModal.classList.remove('flex');
+    }
+    const eqModal = document.getElementById('eduQuoteModal');
+    if (eqModal) {
+      eqModal.classList.add('hidden');
+      eqModal.classList.remove('flex');
+    }
+
+    clearAnySelection();
+
+    if (lockOverlay) {
+      lockOverlay.classList.remove('hidden');
+      lockOverlay.classList.add('flex');
+      document.body.style.overflow = 'hidden';
+    }
+  };
+
+  // Block right-click / long-press context menus across entire app
+  document.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+
+  // Block dragging text, links, images, and UI cards
+  document.addEventListener('dragstart', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+
+  // Block manual selection start outside text/email/password/search inputs
+  document.addEventListener('selectstart', (e) => {
+    if (allowProgrammaticCopy) return;
+    if (!isEditableField(e.target)) {
+      e.preventDefault();
+    }
+  }, true);
+
+  // Clear non-input selections continuously on selectionchange
+  document.addEventListener('selectionchange', () => {
+    if (allowProgrammaticCopy) return;
+    if (!isEditableField(document.activeElement)) {
+      clearAnySelection();
+    }
+  }, true);
+
+  // Prevent double-click text highlight outside inputs
+  document.addEventListener('dblclick', (e) => {
+    if (!isEditableField(e.target)) {
+      e.preventDefault();
+      clearAnySelection();
+    }
+  }, true);
+
+  // Block manual copy & cut everywhere; ONLY copySummaryBtn sets allowProgrammaticCopy
+  const blockCopyCut = (e) => {
+    if (allowProgrammaticCopy) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    try {
+      if (e.clipboardData) e.clipboardData.setData('text/plain', '');
+    } catch (_) {}
+  };
+  document.addEventListener('copy', blockCopyCut, true);
+  document.addEventListener('cut', blockCopyCut, true);
+
+  // Capture-phase keyboard blocker for DevTools, View Source, Save, Copy/Cut, Select-All
+  window.addEventListener('keydown', (e) => {
+    const key = (e.key || '').toLowerCase();
+    const code = e.keyCode || e.which;
+    const mod = e.ctrlKey || e.metaKey;
+
+    const isDevToolsShortcut =
+      key === 'f12' || code === 123 ||
+      (mod && e.shiftKey && ['i', 'j', 'c', 'k', 'e', 'm'].includes(key)) ||
+      (e.metaKey && e.altKey && ['i', 'j', 'c', 'u'].includes(key)) ||
+      (mod && key === 'u') ||
+      (mod && key === 's');
+
+    if (isDevToolsShortcut) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      triggerInspectLock();
+      return false;
+    }
+
+    // Block Ctrl/Cmd+C and Ctrl/Cmd+X even inside inputs (only Copy summary button works)
+    if (mod && !e.shiftKey && !e.altKey && (key === 'c' || key === 'x')) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return false;
+    }
+
+    // Block Select All outside editable fields
+    if (mod && !e.shiftKey && !e.altKey && key === 'a' && !isEditableField(e.target)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      clearAnySelection();
+      return false;
+    }
+  }, true);
+
+  // Mobile long-press: vibrate feedback without allowing any text selection
+  let touchPressTimer = null;
+  let touchStartX = 0;
+  let touchStartY = 0;
+  let touchPulseTarget = null;
+
+  const cancelTouchPress = () => {
+    if (touchPressTimer) {
+      clearTimeout(touchPressTimer);
+      touchPressTimer = null;
+    }
+    touchPulseTarget = null;
+  };
+
+  const resolvePulseElement = (target) => {
+    if (!(target instanceof Element)) return null;
+    const candidate = target.closest('.course-mobile-card, .glass-card, #headerTargetBtn, button, tr, p, span');
+    if (!candidate) return null;
+    if (candidate === document.body || candidate === document.documentElement || candidate.id === 'mainHeader') {
+      return null;
+    }
+    return candidate;
+  };
+
+  document.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch') return;
+    const target = e.target;
+    if (target instanceof Element) {
+      if (target.closest('#appLogoTrigger') || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') {
+        cancelTouchPress();
+        return;
+      }
+    }
+    cancelTouchPress();
+    touchStartX = e.clientX;
+    touchStartY = e.clientY;
+    touchPulseTarget = resolvePulseElement(target);
+
+    touchPressTimer = setTimeout(() => {
+      touchPressTimer = null;
+      clearAnySelection();
+      if (typeof navigator.vibrate === 'function') {
+        try { navigator.vibrate(25); } catch (_) {}
+      }
+      if (touchPulseTarget) {
+        const el = touchPulseTarget;
+        el.classList.remove('touch-vibrate-feedback');
+        void el.offsetWidth;
+        el.classList.add('touch-vibrate-feedback');
+        setTimeout(() => el.classList.remove('touch-vibrate-feedback'), 260);
+      }
+    }, 420);
+  }, { passive: true });
+
+  document.addEventListener('pointermove', (e) => {
+    if (!touchPressTimer || e.pointerType !== 'touch') return;
+    if (Math.hypot(e.clientX - touchStartX, e.clientY - touchStartY) > 12) {
+      cancelTouchPress();
+    }
+  }, { passive: true });
+
+  document.addEventListener('pointerup', cancelTouchPress, { passive: true });
+  document.addEventListener('pointercancel', cancelTouchPress, { passive: true });
+
+  // Active DevTools detection (docked viewport gap immune to zoom + undocked debugger pause check)
+  const checkDevToolsOpen = () => {
+    if (inspectLocked || document.hidden) return;
+
+    const isCoarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    if (!isCoarsePointer && window.outerWidth > 0 && window.innerWidth > 0) {
+      const widthGap = window.outerWidth - window.innerWidth;
+      const heightGap = window.outerHeight - window.innerHeight;
+      // Side-docked shrinks innerWidth alone; bottom-docked shrinks innerHeight alone (avoids browser zoom false positives)
+      const sideDocked = widthGap > 240 && heightGap < 200;
+      const bottomDocked = heightGap > 280 && widthGap < 120;
+      if (sideDocked || bottomDocked) {
+        dockedSuspectCount += 1;
+        if (dockedSuspectCount >= 2) {
+          triggerInspectLock();
+          return;
+        }
+      } else {
+        dockedSuspectCount = 0;
+      }
+    }
+
+    // Timing check for active JS debugger / undocked DevTools
+    try {
+      const t0 = performance.now();
+      (function () {}).constructor('debugger')();
+      const dt = performance.now() - t0;
+      if (dt > 120 && !document.hidden) {
+        triggerInspectLock();
+      }
+    } catch (_) {}
+  };
+
+  setInterval(checkDevToolsOpen, 1500);
+})();

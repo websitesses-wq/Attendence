@@ -34,6 +34,29 @@
       max-width: 100vw;
       width: 100%;
     }
+    /* Anti-selection, anti-callout, and anti-drag across laptop & mobile (inputs remain typeable) */
+    html, body, body * {
+      -webkit-user-select: none !important;
+      -moz-user-select: none !important;
+      -ms-user-select: none !important;
+      user-select: none !important;
+      -webkit-touch-callout: none !important;
+      -webkit-user-drag: none !important;
+    }
+    input, textarea {
+      -webkit-user-select: text !important;
+      -moz-user-select: text !important;
+      -ms-user-select: text !important;
+      user-select: text !important;
+    }
+    *::selection {
+      background: transparent !important;
+      color: inherit !important;
+    }
+    input::selection, textarea::selection {
+      background: rgba(99, 102, 241, 0.25) !important;
+      color: inherit !important;
+    }
 
     .glass-card {
       background: rgba(255, 255, 255, 0.96);
@@ -121,7 +144,7 @@
     }
     body.dark #errorMessage { color: #fca5a5 !important; }
 
-    /* ── Attendance Details Modal, Target Picker & Silent Quote Modal ── */
+    /* ── Attendance Details Modal, Target Picker, Silent Quote Modal & Inspect Lock ── */
     #attendanceDetailModal {
       z-index: 10050 !important;
     }
@@ -130,6 +153,19 @@
     }
     #eduQuoteModal {
       z-index: 10060 !important;
+    }
+    #inspectLockOverlay {
+      z-index: 10090 !important;
+    }
+    @keyframes longPressVibrate {
+      0%, 100% { transform: translate3d(0, 0, 0); }
+      20% { transform: translate3d(-1.5px, 0, 0) scale(0.996); }
+      40% { transform: translate3d(1.5px, 0, 0) scale(0.996); }
+      60% { transform: translate3d(-1px, 0, 0); }
+      80% { transform: translate3d(1px, 0, 0); }
+    }
+    .touch-vibrate-feedback {
+      animation: longPressVibrate 0.22s ease-out 1 !important;
     }
     body.dark #targetPickerPanel {
       background-color: #0f172a !important;
@@ -948,7 +984,26 @@
     </div>
   </div>
 
+  <!-- Anti-Inspection Security Shield Overlay -->
+  <div id="inspectLockOverlay" class="fixed inset-0 bg-slate-950/95 backdrop-blur-2xl hidden items-center justify-center p-6 no-print" role="alertdialog" aria-modal="true" aria-labelledby="inspectLockTitle">
+    <div class="bg-slate-900 border border-rose-500/35 rounded-3xl shadow-2xl max-w-md w-full p-7 text-center space-y-5">
+      <div class="w-14 h-14 rounded-2xl bg-rose-500/15 border border-rose-500/35 text-rose-400 flex items-center justify-center mx-auto">
+        <i class="fa-solid fa-shield-halved text-2xl"></i>
+      </div>
+      <div class="space-y-2">
+        <h2 id="inspectLockTitle" class="text-lg font-extrabold text-white tracking-tight">Inspection Restricted</h2>
+        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+          Developer tools, page source inspection, and unauthorized copying are disabled in Qudent Attendance. Close any developer tools and reload to continue.
+        </p>
+      </div>
+      <button type="button" id="inspectReloadBtn"
+        class="w-full py-2.5 px-5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold shadow-md transition">
+        Reload Application
+      </button>
+    </div>
+  </div>
+
   <!-- Application Script (Cache Busted to ensure instant update on all phones) -->
-  <script src="/app.js?v=3.3"></script>
+  <script src="/app.js?v=3.4"></script>
 </body>
 </html>
