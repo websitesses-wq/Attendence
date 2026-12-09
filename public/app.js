@@ -263,7 +263,7 @@ if (copySummaryBtn) {
       const m = calcMetrics(c.classes_attended || 0, c.classes_held || 0, target);
       const note = c.classes_held === 0
         ? 'No classes'
-        : (m.achieved ? `Can bunk ${m.bunks_allowed}` : `Need ${m.classes_needed}`);
+        : (m.achieved ? `Can miss ${m.bunks_allowed}` : `Need ${m.classes_needed}`);
       lines.push(`${c.course_code} | ${c.course_name}: ${c.classes_attended}/${c.classes_held} (${pct}%) [${note}]`);
     });
 
@@ -357,7 +357,7 @@ function startLoading(mode) {
     { at: 0.2, msg: "Authenticating with Zudent AWS Cognito...", width: "30%" },
     { at: 0.6, msg: "Querying student profile and semester registration...", width: "55%" },
     { at: 1.0, msg: "Fetching enrolled courses from AppSync GraphQL...", width: "80%" },
-    { at: 1.3, msg: "Computing exact xx/xx attendance percentages & bunks...", width: "95%" }
+    { at: 1.3, msg: "Computing exact xx/xx attendance percentages & safe misses...", width: "95%" }
   ];
 
   statusInterval = setInterval(() => {
@@ -551,7 +551,7 @@ function renderCoursesTable(items, target, hasAnyCourses) {
     } else if (targetInfo.achieved) {
       adviceHtml = `<div class="text-xs text-emerald-700 dark:text-emerald-400 font-medium flex items-center space-x-1.5">
         <i class="fa-solid fa-circle-check text-emerald-500 dark:text-emerald-400"></i>
-        <span>Can bunk <strong>${targetInfo.bunks_allowed}</strong> class(es)</span>
+        <span>Can miss <strong>${targetInfo.bunks_allowed}</strong> class(es)</span>
       </div>`;
     } else {
       adviceHtml = `<div class="text-xs text-rose-700 dark:text-rose-400 font-medium flex items-center space-x-1.5">
@@ -635,7 +635,7 @@ function renderMobileCards(items, target, hasAnyCourses) {
         <span class="text-[10.5px] font-medium text-emerald-800 dark:text-emerald-200">Target ${target}%:</span>
         <span class="font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
           <i class="fa-solid fa-circle-check text-emerald-500 dark:text-emerald-400"></i>
-          <span>Can bunk <strong>${targetInfo.bunks_allowed}</strong> class(es)</span>
+          <span>Can miss <strong>${targetInfo.bunks_allowed}</strong> class(es)</span>
         </span>
       </div>`;
     } else {
@@ -814,10 +814,10 @@ function initSimulator(courses, summary, target) {
         if (preset === 'all') {
           simUpcomingAttended.value = held;
           updateSimulator();
-        } else if (preset === 'bunk1') {
+        } else if (preset === 'miss1') {
           simUpcomingAttended.value = Math.max(0, held - 1);
           updateSimulator();
-        } else if (preset === 'bunk2') {
+        } else if (preset === 'miss2') {
           simUpcomingAttended.value = Math.max(0, held - 2);
           updateSimulator();
         } else if (preset === 'target') {
@@ -1386,10 +1386,79 @@ if (attendanceDetailModal) {
   });
 }
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && attendanceDetailModal && !attendanceDetailModal.classList.contains('hidden')) {
-    closeCourseDetailModal();
+  if (e.key === 'Escape') {
+    if (attendanceDetailModal && !attendanceDetailModal.classList.contains('hidden')) {
+      closeCourseDetailModal();
+    }
+    const eqModal = document.getElementById('eduQuoteModal');
+    if (eqModal && !eqModal.classList.contains('hidden')) {
+      eqModal.classList.add('hidden');
+      eqModal.classList.remove('flex');
+      document.body.style.overflow = '';
+    }
   }
 });
+
+// ── Silent Long-Press on App Logo (Reveals Educational Purpose Quote) ─────────
+(function initLogoLongPress() {
+  const logoTrigger = document.getElementById('appLogoTrigger');
+  const eduModal = document.getElementById('eduQuoteModal');
+  const closeEduBtn = document.getElementById('closeEduQuoteBtn');
+  if (!logoTrigger || !eduModal) return;
+
+  let pressTimer = null;
+  let startX = 0;
+  let startY = 0;
+
+  const openQuoteModal = () => {
+    eduModal.classList.remove('hidden');
+    eduModal.classList.add('flex');
+    document.body.style.overflow = 'hidden';
+  };
+
+  const closeQuoteModal = () => {
+    eduModal.classList.add('hidden');
+    eduModal.classList.remove('flex');
+    document.body.style.overflow = '';
+  };
+
+  const cancelPress = () => {
+    if (pressTimer) {
+      clearTimeout(pressTimer);
+      pressTimer = null;
+    }
+  };
+
+  logoTrigger.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    cancelPress();
+    startX = e.clientX;
+    startY = e.clientY;
+    pressTimer = setTimeout(() => {
+      pressTimer = null;
+      openQuoteModal();
+    }, 600);
+  });
+
+  logoTrigger.addEventListener('pointermove', (e) => {
+    if (!pressTimer) return;
+    if (Math.hypot(e.clientX - startX, e.clientY - startY) > 12) {
+      cancelPress();
+    }
+  });
+
+  logoTrigger.addEventListener('pointerup', cancelPress);
+  logoTrigger.addEventListener('pointercancel', cancelPress);
+  logoTrigger.addEventListener('pointerleave', cancelPress);
+  logoTrigger.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  if (closeEduBtn) {
+    closeEduBtn.addEventListener('click', closeQuoteModal);
+  }
+  eduModal.addEventListener('click', (e) => {
+    if (e.target === eduModal) closeQuoteModal();
+  });
+})();
 document.querySelectorAll('.detail-filter-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     detailFilterMode = btn.getAttribute('data-detail-filter') || 'all';
