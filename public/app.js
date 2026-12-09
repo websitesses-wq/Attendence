@@ -1,7 +1,8 @@
-// Zudent Attendance Analyzer Frontend Engine
+// Qudent Attendance Analyzer Frontend Engine
 
 let currentAttendanceData = null;
 let statusInterval = null;
+let isDemoSession = false;
 
 // ── Dark Mode Toggle ──────────────────────────────────────────────────────────
 (function initDarkMode() {
@@ -43,7 +44,12 @@ const studentUsn = document.getElementById('studentUsn');
 const studentInstitution = document.getElementById('studentInstitution');
 const studentProgram = document.getElementById('studentProgram');
 const studentTerm = document.getElementById('studentTerm');
+const demoModeBadge = document.getElementById('demoModeBadge');
+const copySummaryBtn = document.getElementById('copySummaryBtn');
+const copySummaryLabel = document.getElementById('copySummaryLabel');
 const printBtn = document.getElementById('printBtn');
+const printReportDate = document.getElementById('printReportDate');
+const printTargetLabel = document.getElementById('printTargetLabel');
 
 // KPI Elements
 const overallPercentage = document.getElementById('overallPercentage');
@@ -60,6 +66,12 @@ const totalCoursesBadge = document.getElementById('totalCoursesBadge');
 const coursesTableBody = document.getElementById('coursesTableBody');
 const mobileCoursesBody = document.getElementById('mobileCoursesBody');
 const courseSearchInput = document.getElementById('courseSearchInput');
+const courseFilterAllCount = document.getElementById('courseFilterAllCount');
+const courseFilterSafeCount = document.getElementById('courseFilterSafeCount');
+const courseFilterRiskCount = document.getElementById('courseFilterRiskCount');
+const courseSortBtn = document.getElementById('courseSortBtn');
+const courseSortLabel = document.getElementById('courseSortLabel');
+const scrollTopBtn = document.getElementById('scrollTopBtn');
 
 // Simulator Elements
 const simCourseSelect = document.getElementById('simCourseSelect');
@@ -98,6 +110,8 @@ const detailFooterTotal = document.getElementById('detailFooterTotal');
 let activeDetailCourseIndex = null;
 let detailFilterMode = 'all'; // 'all' | 'present' | 'absent'
 let detailSortNewestFirst = true;
+let courseFilterMode = 'all'; // 'all' | 'safe' | 'risk'
+let courseSortMode = 'default'; // 'default' | 'asc' | 'desc'
 
 // ── Unified Dynamic Status Resolver (Changes with Selected Target %) ──────────
 function getAttendanceStatus(percentage, target) {
@@ -106,8 +120,8 @@ function getAttendanceStatus(percentage, target) {
       label: `Healthy (≥${target}%)`,
       shortLabel: "Healthy",
       color: "emerald",
-      badgeClass: "bg-emerald-100 text-emerald-800 border-emerald-200",
-      textClass: "text-emerald-600",
+      badgeClass: "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/35",
+      textClass: "text-emerald-600 dark:text-emerald-400",
       barClass: "bg-emerald-500",
       pillClass: "bg-emerald-500/20 text-emerald-300 border-emerald-400/30"
     };
@@ -118,8 +132,8 @@ function getAttendanceStatus(percentage, target) {
       label: `Moderate (<${target}%)`,
       shortLabel: "Moderate",
       color: "amber",
-      badgeClass: "bg-amber-100 text-amber-800 border-amber-200",
-      textClass: "text-amber-600",
+      badgeClass: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/35",
+      textClass: "text-amber-600 dark:text-amber-400",
       barClass: "bg-amber-500",
       pillClass: "bg-amber-500/20 text-amber-300 border-amber-400/30"
     };
@@ -128,8 +142,8 @@ function getAttendanceStatus(percentage, target) {
     label: `Critical (<${warnThreshold}%)`,
     shortLabel: "Critical",
     color: "rose",
-    badgeClass: "bg-rose-100 text-rose-800 border-rose-200",
-    textClass: "text-rose-600",
+    badgeClass: "bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/35",
+    textClass: "text-rose-600 dark:text-rose-400",
     barClass: "bg-rose-500",
     pillClass: "bg-rose-500/20 text-rose-300 border-rose-400/30"
   };
@@ -220,12 +234,64 @@ togglePasswordBtn.addEventListener('click', () => {
 });
 
 // Print Button
-printBtn.addEventListener('click', () => {
-  window.print();
-});
+if (printBtn) {
+  printBtn.addEventListener('click', () => {
+    window.print();
+  });
+}
+
+// Copy Attendance Summary Button
+if (copySummaryBtn) {
+  copySummaryBtn.addEventListener('click', async () => {
+    if (!currentAttendanceData) return;
+    const target = parseFloat(simTargetPercent?.value || targetPercentSelect?.value) || 85.0;
+    const p = currentAttendanceData.student_profile || {};
+    const s = currentAttendanceData.overall_summary || {};
+    const courses = currentAttendanceData.courses || [];
+    const totalAtt = s.total_attended || 0;
+    const totalHeld = s.total_held || 0;
+    const overallPct = totalHeld > 0 ? ((totalAtt / totalHeld) * 100).toFixed(2) : '0.00';
+
+    const lines = [
+      `Qudent Attendance Summary (Target: ${target}%)`,
+      `${p.name || 'Student'} (${p.usn || 'N/A'}) • Term ${p.current_term || 1}`,
+      `Overall: ${totalAtt}/${totalHeld} (${overallPct}%)`,
+      '---'
+    ];
+    courses.forEach(c => {
+      const pct = (c.exact_percentage ?? 0).toFixed(2);
+      const m = calcMetrics(c.classes_attended || 0, c.classes_held || 0, target);
+      const note = c.classes_held === 0
+        ? 'No classes'
+        : (m.achieved ? `Can bunk ${m.bunks_allowed}` : `Need ${m.classes_needed}`);
+      lines.push(`${c.course_code} | ${c.course_name}: ${c.classes_attended}/${c.classes_held} (${pct}%) [${note}]`);
+    });
+
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      if (copySummaryLabel) copySummaryLabel.textContent = 'Copied!';
+      setTimeout(() => {
+        if (copySummaryLabel) copySummaryLabel.textContent = 'Copy';
+      }, 1800);
+    } catch (_) {
+      // Clipboard fallback
+      const ta = document.createElement('textarea');
+      ta.value = lines.join('\n');
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      if (copySummaryLabel) copySummaryLabel.textContent = 'Copied!';
+      setTimeout(() => {
+        if (copySummaryLabel) copySummaryLabel.textContent = 'Copy';
+      }, 1800);
+    }
+  });
+}
 
 // Demo Data Loader
 demoBtn.addEventListener('click', () => {
+  isDemoSession = true;
   emailInput.value = "demo.student@university.edu";
   passwordInput.value = "••••••••••••";
   loadDemoData();
@@ -263,6 +329,7 @@ form.addEventListener('submit', async (e) => {
       throw new Error(err);
     }
 
+    isDemoSession = false;
     stopLoading();
     renderAttendanceData(result.data, target);
   } catch (err) {
@@ -334,6 +401,13 @@ function renderAttendanceData(data, target) {
   if (studentInstitution) studentInstitution.textContent = profile.institution || 'RoveLabs Institution';
   if (studentProgram) studentProgram.textContent = profile.program || 'Engineering';
   if (studentTerm) studentTerm.textContent = `Term ${profile.current_term || 1}`;
+  if (demoModeBadge) demoModeBadge.classList.toggle('hidden', !isDemoSession);
+
+  if (printReportDate) {
+    const now = new Date();
+    printReportDate.textContent = `Printed ${now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`;
+  }
+  if (printTargetLabel) printTargetLabel.textContent = `Target: ${target}%`;
 
   // Overall Attendance KPI
   const totalAtt = summary.total_attended || 0;
@@ -346,7 +420,7 @@ function renderAttendanceData(data, target) {
 
   // Status Badge for Overall (Dynamically Evaluated Against Chosen Target)
   const overallStatus = getAttendanceStatus(overallPct, target);
-  overallStatusBadge.className = `px-2 py-0.5 text-[10px] sm:text-xs font-bold rounded-full ${overallStatus.badgeClass}`;
+  overallStatusBadge.className = `px-2 py-0.5 text-[10px] sm:text-xs font-bold rounded-full border ${overallStatus.badgeClass}`;
   overallStatusBadge.textContent = overallStatus.label;
   overallProgressBar.className = `h-1.5 rounded-full ${overallStatus.barClass} transition-all duration-500`;
 
@@ -359,26 +433,76 @@ function renderAttendanceData(data, target) {
   const overallTargetInfo = calcMetrics(totalAtt, totalHeld, target);
   if (overallTargetInfo.achieved) {
     bunkAllowedCount.textContent = overallTargetInfo.bunks_allowed;
-    bunkAllowedCount.className = 'text-2xl sm:text-4xl font-extrabold text-emerald-600';
-    bunkAdviceMessage.innerHTML = `<span class="text-emerald-700 font-semibold">Safe!</span> Can miss <strong>${overallTargetInfo.bunks_allowed}</strong> class(es) above ${target}%.`;
+    bunkAllowedCount.className = 'text-2xl sm:text-4xl font-extrabold text-emerald-600 dark:text-emerald-400';
+    bunkAdviceMessage.innerHTML = `<span class="text-emerald-700 dark:text-emerald-400 font-semibold">Safe!</span> Can miss <strong>${overallTargetInfo.bunks_allowed}</strong> class(es) above ${target}%.`;
   } else {
     bunkAllowedCount.textContent = overallTargetInfo.classes_needed;
-    bunkAllowedCount.className = 'text-2xl sm:text-4xl font-extrabold text-rose-600';
-    bunkAdviceMessage.innerHTML = `<span class="text-rose-700 font-semibold">Need:</span> Attend <strong>${overallTargetInfo.classes_needed}</strong> classes for ${target}%.`;
+    bunkAllowedCount.className = 'text-2xl sm:text-4xl font-extrabold text-rose-600 dark:text-rose-400';
+    bunkAdviceMessage.innerHTML = `<span class="text-rose-700 dark:text-rose-400 font-semibold">Need:</span> Attend <strong>${overallTargetInfo.classes_needed}</strong> classes for ${target}%.`;
   }
 
   // Dynamic Risk Count for Chosen Target
   const atRisk = courses.filter(c => (c.exact_percentage ?? 0) < target && (c.classes_held ?? 0) > 0).length;
   riskCount.textContent = atRisk;
-  riskCount.className = atRisk > 0 ? 'text-2xl sm:text-4xl font-extrabold text-rose-600' : 'text-2xl sm:text-4xl font-extrabold text-emerald-600';
+  riskCount.className = atRisk > 0 ? 'text-2xl sm:text-4xl font-extrabold text-rose-600 dark:text-rose-400' : 'text-2xl sm:text-4xl font-extrabold text-emerald-600 dark:text-emerald-400';
   totalCoursesBadge.textContent = `Total: ${courses.length} Courses`;
 
-  // Render Both Desktop Table & Mobile Cards
-  renderCoursesTable(courses, target);
-  renderMobileCards(courses, target);
+  // Filter, Sort & Render Both Desktop Table & Mobile Cards
+  refreshCoursesDisplay(courses, target);
 
-  // Initialize Simulator Dropdown
+  // Initialize Simulator Dropdown (preserving user's course selection on Target % changes)
   initSimulator(courses, summary, target);
+}
+
+function getFilteredCourseItems(courses, target) {
+  const query = (courseSearchInput?.value || '').toLowerCase().trim();
+  const safeCount = courses.filter(c => (c.classes_held ?? 0) === 0 || (c.exact_percentage ?? 0) >= target).length;
+  const riskCountVal = courses.filter(c => (c.classes_held ?? 0) > 0 && (c.exact_percentage ?? 0) < target).length;
+
+  if (courseFilterAllCount) courseFilterAllCount.textContent = courses.length;
+  if (courseFilterSafeCount) courseFilterSafeCount.textContent = safeCount;
+  if (courseFilterRiskCount) courseFilterRiskCount.textContent = riskCountVal;
+
+  document.querySelectorAll('.course-filter-pill').forEach(btn => {
+    const mode = btn.getAttribute('data-course-filter');
+    if (mode === courseFilterMode) {
+      btn.className = 'course-filter-pill px-2.5 py-1 rounded-lg text-[11px] font-bold transition bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm';
+    } else {
+      btn.className = 'course-filter-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold transition text-slate-600 dark:text-slate-300 hover:text-slate-900';
+    }
+  });
+
+  if (courseSortLabel) {
+    courseSortLabel.textContent = courseSortMode === 'asc'
+      ? 'Sort: Lowest %'
+      : (courseSortMode === 'desc' ? 'Sort: Highest %' : 'Sort: Default');
+  }
+
+  const mapped = courses.map((course, origIdx) => ({ course, origIdx }));
+  const filtered = mapped.filter(({ course }) => {
+    const isRisk = (course.classes_held ?? 0) > 0 && (course.exact_percentage ?? 0) < target;
+    if (courseFilterMode === 'risk' && !isRisk) return false;
+    if (courseFilterMode === 'safe' && isRisk) return false;
+    if (query) {
+      const haystack = `${course.course_name || ''} ${course.course_code || ''} ${course.faculty_name || ''} ${course.course_type || ''}`.toLowerCase();
+      if (!haystack.includes(query)) return false;
+    }
+    return true;
+  });
+
+  if (courseSortMode === 'asc') {
+    filtered.sort((a, b) => (a.course.exact_percentage ?? 0) - (b.course.exact_percentage ?? 0));
+  } else if (courseSortMode === 'desc') {
+    filtered.sort((a, b) => (b.course.exact_percentage ?? 0) - (a.course.exact_percentage ?? 0));
+  }
+
+  return filtered;
+}
+
+function refreshCoursesDisplay(courses, target) {
+  const items = getFilteredCourseItems(courses, target);
+  renderCoursesTable(items, target, courses.length > 0);
+  renderMobileCards(items, target, courses.length > 0);
 }
 
 function buildDetailButtonHtml(idx, courseLabel, compact) {
@@ -398,15 +522,18 @@ function buildDetailButtonHtml(idx, courseLabel, compact) {
 }
 
 // ── Desktop Table View ────────────────────────────────────────────────────────
-function renderCoursesTable(courses, target) {
+function renderCoursesTable(items, target, hasAnyCourses) {
   coursesTableBody.innerHTML = '';
 
-  if (courses.length === 0) {
-    coursesTableBody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-slate-400">No course attendance records found.</td></tr>`;
+  if (items.length === 0) {
+    const emptyMsg = hasAnyCourses
+      ? 'No subjects match your current filter or search.'
+      : 'No course attendance records found.';
+    coursesTableBody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-slate-400">${emptyMsg}</td></tr>`;
     return;
   }
 
-  courses.forEach((c, idx) => {
+  items.forEach(({ course: c, origIdx }) => {
     const tr = document.createElement('tr');
     tr.className = 'hover:bg-slate-50/80 transition-colors';
 
@@ -422,20 +549,20 @@ function renderCoursesTable(courses, target) {
     if (c.classes_held === 0) {
       adviceHtml = '<span class="text-xs text-slate-400 italic">No classes held</span>';
     } else if (targetInfo.achieved) {
-      adviceHtml = `<div class="text-xs text-emerald-700 font-medium flex items-center space-x-1.5">
-        <i class="fa-solid fa-circle-check text-emerald-500"></i>
+      adviceHtml = `<div class="text-xs text-emerald-700 dark:text-emerald-400 font-medium flex items-center space-x-1.5">
+        <i class="fa-solid fa-circle-check text-emerald-500 dark:text-emerald-400"></i>
         <span>Can bunk <strong>${targetInfo.bunks_allowed}</strong> class(es)</span>
       </div>`;
     } else {
-      adviceHtml = `<div class="text-xs text-rose-700 font-medium flex items-center space-x-1.5">
-        <i class="fa-solid fa-triangle-exclamation text-rose-500"></i>
+      adviceHtml = `<div class="text-xs text-rose-700 dark:text-rose-400 font-medium flex items-center space-x-1.5">
+        <i class="fa-solid fa-triangle-exclamation text-rose-500 dark:text-rose-400"></i>
         <span>Must attend <strong>${targetInfo.classes_needed}</strong> class(es)</span>
       </div>`;
     }
 
     const typeIcon = (c.course_type || '').toLowerCase() === 'lab' 
-      ? '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-700 uppercase">Lab</span>'
-      : '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-700 uppercase">Theory</span>';
+      ? '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-700 border border-purple-200/70 dark:bg-purple-500/20 dark:text-purple-300 dark:border-purple-500/35 uppercase">Lab</span>'
+      : '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-700 border border-blue-200/70 dark:bg-blue-500/20 dark:text-blue-300 dark:border-blue-500/35 uppercase">Theory</span>';
 
     tr.innerHTML = `
       <td class="py-3 px-5">
@@ -450,7 +577,7 @@ function renderCoursesTable(courses, target) {
       </td>
       <td class="py-3 px-4 text-center">
         <div class="inline-flex items-center space-x-1.5 font-mono text-sm bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200">
-          <span class="font-bold text-blue-600">${c.classes_attended}</span>
+          <span class="font-bold text-blue-600 dark:text-blue-400">${c.classes_attended}</span>
           <span class="text-slate-400">/</span>
           <span class="font-bold text-slate-700">${c.classes_held}</span>
         </div>
@@ -468,7 +595,7 @@ function renderCoursesTable(courses, target) {
         ${adviceHtml}
       </td>
       <td class="py-3 px-4 text-right align-top">
-        ${buildDetailButtonHtml(idx, c.course_name || c.course_code, false)}
+        ${buildDetailButtonHtml(origIdx, c.course_name || c.course_code, false)}
       </td>
     `;
     coursesTableBody.appendChild(tr);
@@ -476,16 +603,19 @@ function renderCoursesTable(courses, target) {
 }
 
 // ── Mobile Cards View (Phones & Small Screens) ───────────────────────────────
-function renderMobileCards(courses, target) {
+function renderMobileCards(items, target, hasAnyCourses) {
   if (!mobileCoursesBody) return;
   mobileCoursesBody.innerHTML = '';
 
-  if (courses.length === 0) {
-    mobileCoursesBody.innerHTML = `<div class="py-6 text-center text-slate-400 text-xs">No course attendance records found.</div>`;
+  if (items.length === 0) {
+    const emptyMsg = hasAnyCourses
+      ? 'No subjects match your current filter or search.'
+      : 'No course attendance records found.';
+    mobileCoursesBody.innerHTML = `<div class="py-6 text-center text-slate-400 text-xs">${emptyMsg}</div>`;
     return;
   }
 
-  courses.forEach((c, idx) => {
+  items.forEach(({ course: c, origIdx }) => {
     const card = document.createElement('div');
     card.className = 'course-mobile-card bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm space-y-2.5';
 
@@ -499,28 +629,28 @@ function renderMobileCards(courses, target) {
 
     let adviceBoxHtml = '';
     if (c.classes_held === 0) {
-      adviceBoxHtml = `<div class="p-2 rounded-xl bg-slate-50 border border-slate-200 text-center text-[11px] text-slate-400 italic">No classes held yet</div>`;
+      adviceBoxHtml = `<div class="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-center text-[11px] text-slate-400 italic">No classes held yet</div>`;
     } else if (targetInfo.achieved) {
-      adviceBoxHtml = `<div class="p-2 rounded-xl bg-emerald-50/70 border border-emerald-200/60 flex items-center justify-between text-xs">
-        <span class="text-[10.5px] font-medium text-emerald-800">Target ${target}%:</span>
-        <span class="font-bold text-emerald-700 flex items-center gap-1">
-          <i class="fa-solid fa-circle-check text-emerald-500"></i>
+      adviceBoxHtml = `<div class="p-2 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/45 border border-emerald-200/70 dark:border-emerald-800/50 flex items-center justify-between text-xs">
+        <span class="text-[10.5px] font-medium text-emerald-800 dark:text-emerald-200">Target ${target}%:</span>
+        <span class="font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
+          <i class="fa-solid fa-circle-check text-emerald-500 dark:text-emerald-400"></i>
           <span>Can bunk <strong>${targetInfo.bunks_allowed}</strong> class(es)</span>
         </span>
       </div>`;
     } else {
-      adviceBoxHtml = `<div class="p-2 rounded-xl bg-rose-50/70 border border-rose-200/60 flex items-center justify-between text-xs">
-        <span class="text-[10.5px] font-medium text-rose-800">Target ${target}%:</span>
-        <span class="font-bold text-rose-700 flex items-center gap-1">
-          <i class="fa-solid fa-triangle-exclamation text-rose-500"></i>
+      adviceBoxHtml = `<div class="p-2 rounded-xl bg-rose-50/80 dark:bg-rose-950/45 border border-rose-200/70 dark:border-rose-800/50 flex items-center justify-between text-xs">
+        <span class="text-[10.5px] font-medium text-rose-800 dark:text-rose-200">Target ${target}%:</span>
+        <span class="font-bold text-rose-700 dark:text-rose-300 flex items-center gap-1">
+          <i class="fa-solid fa-triangle-exclamation text-rose-500 dark:text-rose-400"></i>
           <span>Must attend <strong>${targetInfo.classes_needed}</strong> class(es)</span>
         </span>
       </div>`;
     }
 
     const typeIcon = (c.course_type || '').toLowerCase() === 'lab' 
-      ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-purple-100 text-purple-700 uppercase">Lab</span>'
-      : '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-100 text-blue-700 uppercase">Theory</span>';
+      ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-purple-100 text-purple-700 border border-purple-200/70 dark:bg-purple-500/20 dark:text-purple-300 dark:border-purple-500/35 uppercase">Lab</span>'
+      : '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-100 text-blue-700 border border-blue-200/70 dark:bg-blue-500/20 dark:text-blue-300 dark:border-blue-500/35 uppercase">Theory</span>';
 
     const missed = Math.max(0, (c.classes_held || 0) - (c.classes_attended || 0));
 
@@ -531,7 +661,7 @@ function renderMobileCards(courses, target) {
           <div class="text-[10.5px] text-slate-400 font-mono mt-0.5 truncate">${escapeHtml(c.course_code)} &bull; ${escapeHtml(c.faculty_name || 'N/A')}</div>
         </div>
         <div class="flex flex-col items-end gap-1.5 flex-shrink-0">
-          ${buildDetailButtonHtml(idx, c.course_name || c.course_code, true)}
+          ${buildDetailButtonHtml(origIdx, c.course_name || c.course_code, true)}
           <div class="flex items-center gap-1">
             ${typeIcon}
             ${statusBadge}
@@ -543,7 +673,7 @@ function renderMobileCards(courses, target) {
         <div>
           <span class="text-[9.5px] uppercase font-bold text-slate-400 tracking-wider block mb-0.5">Classes (Attended / Held)</span>
           <div class="inline-flex items-center gap-1 font-mono text-xs font-bold bg-slate-100 px-2 py-0.5 rounded-lg border border-slate-200">
-            <span class="text-blue-600">${c.classes_attended}</span>
+            <span class="text-blue-600 dark:text-blue-400">${c.classes_attended}</span>
             <span class="text-slate-400">/</span>
             <span class="font-bold text-slate-700">${c.classes_held}</span>
             <span class="text-[10px] text-slate-400 font-normal ml-0.5">(${missed} missed)</span>
@@ -566,26 +696,30 @@ function renderMobileCards(courses, target) {
   });
 }
 
-// ── Course Search / Filter (Filters both desktop table & mobile cards) ───────
-courseSearchInput.addEventListener('input', (e) => {
-  const query = e.target.value.toLowerCase().trim();
+// ── Course Search / Risk Filter / Percentage Sort ─────────────────────────────
+function reapplyCurrentCoursesFilter() {
+  if (!currentAttendanceData) return;
+  const target = parseFloat(simTargetPercent?.value || targetPercentSelect?.value) || 85.0;
+  refreshCoursesDisplay(currentAttendanceData.courses || [], target);
+}
 
-  // Desktop table filter
-  const rows = coursesTableBody.querySelectorAll('tr');
-  rows.forEach(row => {
-    const text = row.innerText.toLowerCase();
-    row.style.display = text.includes(query) ? '' : 'none';
+if (courseSearchInput) {
+  courseSearchInput.addEventListener('input', reapplyCurrentCoursesFilter);
+}
+document.querySelectorAll('.course-filter-pill').forEach(btn => {
+  btn.addEventListener('click', () => {
+    courseFilterMode = btn.getAttribute('data-course-filter') || 'all';
+    reapplyCurrentCoursesFilter();
   });
-
-  // Mobile cards filter
-  if (mobileCoursesBody) {
-    const cards = mobileCoursesBody.querySelectorAll('.course-mobile-card');
-    cards.forEach(card => {
-      const text = card.innerText.toLowerCase();
-      card.style.display = text.includes(query) ? '' : 'none';
-    });
-  }
 });
+if (courseSortBtn) {
+  courseSortBtn.addEventListener('click', () => {
+    if (courseSortMode === 'default') courseSortMode = 'asc';
+    else if (courseSortMode === 'asc') courseSortMode = 'desc';
+    else courseSortMode = 'default';
+    reapplyCurrentCoursesFilter();
+  });
+}
 
 // ── Align 'Classes to Attend' to Match Selected Target Percentage ──────────────
 function alignAttendedToTarget() {
@@ -629,6 +763,7 @@ function alignAttendedToTarget() {
 let simListenersAttached = false;
 
 function initSimulator(courses, summary, target) {
+  const previousCourseSelection = simCourseSelect.value || 'overall';
   if (simTargetPercent && target) {
     simTargetPercent.value = String(target);
   }
@@ -643,6 +778,10 @@ function initSimulator(courses, summary, target) {
     opt.textContent = `${c.course_code} - ${c.course_name}`;
     simCourseSelect.appendChild(opt);
   });
+
+  if (Array.from(simCourseSelect.options).some(o => o.value === previousCourseSelection)) {
+    simCourseSelect.value = previousCourseSelection;
+  }
 
   if (!simListenersAttached) {
     // When moving Upcoming Classes slider:
@@ -663,6 +802,29 @@ function initSimulator(courses, summary, target) {
     simCourseSelect.addEventListener('change', () => {
       alignAttendedToTarget();
       updateSimulator();
+    });
+
+    // Quick one-tap scenario presets
+    document.querySelectorAll('.sim-preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (!currentAttendanceData) return;
+        const preset = btn.getAttribute('data-sim-preset');
+        const held = parseInt(simUpcomingHeld.value, 10) || 1;
+        simUpcomingAttended.max = held;
+        if (preset === 'all') {
+          simUpcomingAttended.value = held;
+          updateSimulator();
+        } else if (preset === 'bunk1') {
+          simUpcomingAttended.value = Math.max(0, held - 1);
+          updateSimulator();
+        } else if (preset === 'bunk2') {
+          simUpcomingAttended.value = Math.max(0, held - 2);
+          updateSimulator();
+        } else if (preset === 'target') {
+          alignAttendedToTarget();
+          updateSimulator();
+        }
+      });
     });
 
     simListenersAttached = true;
@@ -1015,6 +1177,7 @@ function openCourseDetailModal(courseIndex) {
     attendanceDetailModal.classList.add('flex');
     document.body.style.overflow = 'hidden';
   }
+  if (scrollTopBtn) scrollTopBtn.classList.add('hidden');
 }
 
 function closeCourseDetailModal() {
@@ -1023,6 +1186,7 @@ function closeCourseDetailModal() {
   attendanceDetailModal.classList.remove('flex');
   document.body.style.overflow = '';
   activeDetailCourseIndex = null;
+  if (scrollTopBtn) scrollTopBtn.classList.toggle('hidden', window.scrollY < 320);
 }
 
 function renderCourseDetailModal() {
@@ -1042,8 +1206,8 @@ function renderCourseDetailModal() {
   const isLab = (c.course_type || '').toLowerCase() === 'lab';
   if (detailCourseTypeBadge) {
     detailCourseTypeBadge.className = isLab
-      ? 'px-2 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-700 uppercase'
-      : 'px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-700 uppercase';
+      ? 'px-2 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-700 border border-purple-200/70 dark:bg-purple-500/20 dark:text-purple-300 dark:border-purple-500/35 uppercase'
+      : 'px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-700 border border-blue-200/70 dark:bg-blue-500/20 dark:text-blue-300 dark:border-blue-500/35 uppercase';
     detailCourseTypeBadge.textContent = isLab ? 'Lab' : 'Theory';
   }
   if (detailCourseCode) detailCourseCode.textContent = c.course_code || '';
@@ -1236,6 +1400,18 @@ if (detailSortBtn) {
   detailSortBtn.addEventListener('click', () => {
     detailSortNewestFirst = !detailSortNewestFirst;
     renderCourseDetailModal();
+  });
+}
+
+// Floating Scroll-to-Top Control
+if (scrollTopBtn) {
+  const updateScrollTopVisibility = () => {
+    const modalOpen = attendanceDetailModal && !attendanceDetailModal.classList.contains('hidden');
+    scrollTopBtn.classList.toggle('hidden', window.scrollY < 320 || modalOpen);
+  };
+  window.addEventListener('scroll', updateScrollTopVisibility, { passive: true });
+  scrollTopBtn.addEventListener('click', () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   });
 }
 

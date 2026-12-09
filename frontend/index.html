@@ -51,6 +51,7 @@
     body.dark { background-color: #0b0f19; color: #e2e8f0; }
     body.dark .glass-card { background: rgba(17, 24, 39, 0.97); border-color: rgba(255, 255, 255, 0.08); }
     body.dark input, body.dark select { background-color: #1f293d !important; border-color: #374151 !important; color: #f1f5f9 !important; }
+    body.dark input::placeholder { color: #64748b !important; }
     body.dark .bg-slate-100 { background-color: #1f293d !important; }
     body.dark .bg-slate-50  { background-color: #0b0f19 !important; }
     body.dark .bg-white     { background-color: #111827 !important; }
@@ -58,15 +59,67 @@
     body.dark .text-slate-800 { color: #e2e8f0 !important; }
     body.dark .text-slate-700 { color: #cbd5e1 !important; }
     body.dark .text-slate-600 { color: #94a3b8 !important; }
-    body.dark .text-slate-500 { color: #64748b !important; }
+    body.dark .text-slate-500 { color: #94a3b8 !important; }
     body.dark .border-slate-200 { border-color: #1f293d !important; }
     body.dark .border-slate-300 { border-color: #374151 !important; }
     body.dark footer { background-color: #111827 !important; border-color: #1f293d !important; }
     body.dark table thead tr { background-color: #172033 !important; }
-    body.dark .course-mobile-card { background: #111827 !important; border-color: rgba(255, 255, 255, 0.08) !important; }
-    body.dark .detail-session-row { background-color: rgba(30, 41, 59, 0.65) !important; border-color: rgba(255, 255, 255, 0.08) !important; }
+    body.dark table tbody tr:hover { background-color: rgba(30, 41, 59, 0.45) !important; }
+    body.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) { border-color: #1f293d !important; }
+    body.dark .course-mobile-card { background: #111827 !important; border-color: rgba(255, 255, 255, 0.09) !important; }
+    body.dark .detail-session-row { background-color: rgba(30, 41, 59, 0.72) !important; border-color: rgba(255, 255, 255, 0.08) !important; }
     body.dark #detailModalPanel { background-color: #0f172a !important; border-color: rgba(255, 255, 255, 0.1) !important; }
+    body.dark #detailSummaryStrip,
+    body.dark #detailModalFooter { background-color: #0b1120 !important; border-color: rgba(255, 255, 255, 0.08) !important; }
+    body.dark #detailModalHeader { border-color: rgba(255, 255, 255, 0.08) !important; }
     body.dark .detail-stat-box { background-color: #1e293b !important; border-color: rgba(255, 255, 255, 0.08) !important; }
+
+    /* Guaranteed Crisp High-Contrast Term Pill in Both Light & Dark Mode */
+    body.dark #termBadgeBox {
+      background-color: #1e293b !important;
+      border-color: #334155 !important;
+    }
+    body.dark #termBadgeBox .term-label {
+      color: #94a3b8 !important;
+    }
+    body.dark #termBadgeBox #studentTerm {
+      color: #f8fafc !important;
+    }
+
+    /* Dark Mode Overrides for Secondary Buttons & Empty/Alert Boxes */
+    body.dark #demoBtn,
+    body.dark #courseSortBtn,
+    body.dark .sim-preset-btn {
+      background-color: #1e293b !important;
+      border-color: #334155 !important;
+      color: #e2e8f0 !important;
+    }
+    body.dark #demoBtn:hover,
+    body.dark #courseSortBtn:hover,
+    body.dark .sim-preset-btn:hover {
+      background-color: #334155 !important;
+    }
+    body.dark #emptyStateIcon {
+      background-color: rgba(37, 99, 235, 0.16) !important;
+      color: #60a5fa !important;
+      border: 1px solid rgba(59, 130, 246, 0.25);
+    }
+    body.dark #studentUsn {
+      background-color: #1e293b !important;
+      border-color: #334155 !important;
+      color: #e2e8f0 !important;
+    }
+    body.dark #statusContainer {
+      background-color: rgba(30, 58, 138, 0.35) !important;
+      border-color: rgba(59, 130, 246, 0.35) !important;
+      color: #dbeafe !important;
+    }
+    body.dark #errorAlert {
+      background-color: rgba(127, 29, 29, 0.35) !important;
+      border-color: rgba(248, 113, 113, 0.35) !important;
+      color: #fecaca !important;
+    }
+    body.dark #errorMessage { color: #fca5a5 !important; }
 
     /* ── Attendance Details Modal ── */
     #attendanceDetailModal {
@@ -238,14 +291,14 @@
             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
               <i class="fa-regular fa-envelope mr-1 text-slate-400"></i> Student Email
             </label>
-            <input 
-              type="email" 
-              id="studentEmail" 
-              required
-              placeholder="e.g. student@college.edu"
-              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 text-sm outline-none transition bg-white"
-            >
-          </div>
+              <input 
+                type="email" 
+                id="studentEmail" 
+                required
+                placeholder="e.g. student@college.edu"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 text-sm outline-none transition-shadow bg-white"
+              >
+            </div>
 
           <!-- Password Field -->
           <div class="md:col-span-3">
@@ -258,7 +311,7 @@
                 id="studentPassword" 
                 required
                 placeholder="Enter Zudent password"
-                class="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 text-sm outline-none transition bg-white"
+                class="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 text-sm outline-none transition-shadow bg-white"
               >
               <button 
                 type="button" 
@@ -280,15 +333,15 @@
             </div>
             <select 
               id="targetPercent" 
-              class="w-full px-3 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 text-sm outline-none bg-white font-medium"
+              class="w-full px-2.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 text-sm outline-none bg-white font-medium cursor-pointer"
             >
-              <option value="60">60% (Low Threshold)</option>
-              <option value="65">65% (Lenient)</option>
-              <option value="70">70% (Comfortable)</option>
-              <option value="75">75% (Minimum Standard)</option>
-              <option value="80">80% (Safe Buffer)</option>
-              <option value="85" selected>85% (Zudent Mandatory)</option>
-              <option value="90">90% (Distinction)</option>
+              <option value="60">60% (Lenient)</option>
+              <option value="65">65%</option>
+              <option value="70">70%</option>
+              <option value="75">75% (Standard)</option>
+              <option value="80">80% (Safe)</option>
+              <option value="85" selected>85% (Mandatory)</option>
+              <option value="90">90% (Strict)</option>
             </select>
           </div>
 
@@ -297,7 +350,7 @@
             <button 
               type="submit" 
               id="submitBtn"
-              class="col-span-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-semibold py-2.5 px-3 rounded-xl shadow-md hover:shadow-lg transition flex items-center justify-center gap-1.5 text-xs sm:text-sm disabled:opacity-50 min-h-[42px]"
+              class="col-span-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-semibold py-2.5 px-3 rounded-xl shadow-md hover:shadow-lg transition-shadow flex items-center justify-center gap-1.5 text-xs sm:text-sm disabled:opacity-50 min-h-[42px]"
             >
               <i class="fa-solid fa-bolt"></i>
               <span>Fetch Data</span>
@@ -307,7 +360,7 @@
               type="button" 
               id="demoBtn"
               title="Preview with sample course data"
-              class="col-span-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium rounded-xl border border-slate-300 text-xs transition flex items-center justify-center whitespace-nowrap min-h-[42px]"
+              class="col-span-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium rounded-xl border border-slate-300 text-xs transition-shadow flex items-center justify-center whitespace-nowrap min-h-[42px]"
             >
               Demo Data
             </button>
@@ -366,22 +419,34 @@
 
     <!-- Empty State Prompt -->
     <section id="emptyState" class="text-center py-8 sm:py-16 px-4">
-      <div class="w-14 h-14 sm:w-20 sm:h-20 bg-blue-100 rounded-2xl sm:rounded-3xl flex items-center justify-center mx-auto text-blue-600 text-xl sm:text-3xl shadow-inner mb-3">
+      <div id="emptyStateIcon" class="w-14 h-14 sm:w-20 sm:h-20 bg-blue-100 rounded-2xl sm:rounded-3xl flex items-center justify-center mx-auto text-blue-600 text-xl sm:text-3xl shadow-inner mb-3">
         <i class="fa-solid fa-chart-pie"></i>
       </div>
       <h3 class="text-base sm:text-xl font-bold text-slate-800">No Attendance Loaded Yet</h3>
       <p class="text-xs sm:text-sm text-slate-500 max-w-md mx-auto mt-1 leading-relaxed">
-        Enter your Zudent credentials above or tap <strong>"Demo Data"</strong> to view course breakdown, percentages, and bunk margin calculators.
+        Enter your Zudent credentials above or tap <strong>"Demo Data"</strong> to preview course percentages, safe bunk limits, and session logs.
       </p>
     </section>
 
     <!-- Results Section (hidden until loaded) -->
     <div id="resultsSection" class="hidden space-y-3.5 sm:space-y-6">
-      
+
+      <!-- Print Report Header (Visible only in Print / PDF Export) -->
+      <div class="hidden print:flex items-center justify-between border-b-2 border-slate-300 pb-3 mb-4">
+        <div>
+          <h2 class="text-xl font-extrabold text-slate-900">Qudent Attendance Report</h2>
+          <p class="text-xs text-slate-600">Verified Exact Attendance &amp; Session Audit</p>
+        </div>
+        <div class="text-right text-xs text-slate-600">
+          <div id="printReportDate">Generated Report</div>
+          <div id="printTargetLabel" class="font-bold">Target: 85%</div>
+        </div>
+      </div>
+
       <!-- Student Profile Card -->
       <section class="glass-card rounded-2xl p-3.5 sm:p-5 border border-slate-200/80 shadow-sm print-shadow-none">
-        <div class="flex items-center justify-between gap-3">
-          <div class="flex items-center gap-3 min-w-0">
+        <div class="flex items-center justify-between gap-2.5 sm:gap-3">
+          <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <div class="w-11 h-11 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-tr from-brand-900 to-blue-700 text-white flex items-center justify-center text-lg sm:text-2xl font-bold shadow-md flex-shrink-0">
               <span id="studentAvatar">S</span>
             </div>
@@ -389,6 +454,7 @@
               <div class="flex flex-wrap items-center gap-1.5">
                 <h3 id="studentName" class="text-sm sm:text-xl font-bold text-slate-900 truncate">Student Name</h3>
                 <span id="studentUsn" class="px-2 py-0.5 bg-slate-100 text-slate-700 font-mono text-[10px] sm:text-xs font-semibold rounded-md border border-slate-300">USN</span>
+                <span id="demoModeBadge" class="hidden px-2 py-0.5 bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/35 text-[9.5px] sm:text-[10px] font-bold rounded-full uppercase tracking-wider">Demo</span>
               </div>
               <p class="text-[11px] sm:text-xs text-slate-500 font-medium mt-0.5 truncate">
                 <span id="studentProgram">Engineering</span> &bull; <span id="studentInstitution">Institution Name</span>
@@ -397,11 +463,15 @@
           </div>
 
           <div class="flex items-center gap-1.5 flex-shrink-0">
-            <div class="bg-slate-100/90 px-2.5 py-1 rounded-xl border border-slate-200 text-center">
-              <span class="text-[8px] sm:text-[9px] uppercase font-bold text-slate-400 block tracking-wider">Term</span>
-              <span id="studentTerm" class="text-[11px] sm:text-xs font-bold text-slate-800">Term 6</span>
+            <div id="termBadgeBox" class="bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 text-center">
+              <span class="term-label text-[8px] sm:text-[9px] uppercase font-bold text-slate-500 dark:text-slate-400 block tracking-wider">Term</span>
+              <span id="studentTerm" class="text-[11px] sm:text-xs font-extrabold text-slate-900 dark:text-white whitespace-nowrap">Term 6</span>
             </div>
-            <button id="printBtn" class="no-print p-2 sm:px-3 sm:py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-medium flex items-center gap-1 transition shadow-sm" title="Print Report">
+            <button type="button" id="copySummaryBtn" class="no-print p-2 sm:px-2.5 sm:py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold flex items-center gap-1 transition shadow-xs" title="Copy attendance summary">
+              <i class="fa-regular fa-copy"></i>
+              <span class="hidden sm:inline" id="copySummaryLabel">Copy</span>
+            </button>
+            <button type="button" id="printBtn" class="no-print p-2 sm:px-3 sm:py-1.5 bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 dark:border dark:border-slate-600 text-white rounded-xl text-xs font-medium flex items-center gap-1 transition shadow-sm" title="Print Report">
               <i class="fa-solid fa-print"></i>
               <span class="hidden sm:inline">Print</span>
             </button>
@@ -490,19 +560,43 @@
       <!-- Courses & Exact Attendance Section -->
       <section class="glass-card rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden print-shadow-none">
         
-        <div class="p-3 sm:p-5 border-b border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div>
-            <h3 class="text-sm sm:text-lg font-bold text-slate-900">Enrolled Courses &amp; Exact Attendance</h3>
-            <p class="text-[11px] sm:text-xs text-slate-500 mt-0.5">Direct readings of classes held, attended (xx/xx), and mathematical percentages.</p>
+        <div class="p-3 sm:p-5 border-b border-slate-200/80 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div>
+              <h3 class="text-sm sm:text-lg font-bold text-slate-900">Enrolled Courses &amp; Exact Attendance</h3>
+              <p class="text-[11px] sm:text-xs text-slate-500 mt-0.5">Direct readings of classes held, attended (xx/xx), and mathematical percentages.</p>
+            </div>
+            <div class="relative w-full sm:w-52 no-print">
+              <input 
+                type="text" 
+                id="courseSearchInput" 
+                placeholder="Search course or faculty..." 
+                class="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-blue-500 outline-none bg-white"
+              >
+              <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+            </div>
           </div>
-          <div class="relative w-full sm:w-auto">
-            <input 
-              type="text" 
-              id="courseSearchInput" 
-              placeholder="Filter courses..." 
-              class="w-full sm:w-48 pl-8 pr-3 py-1.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-blue-500 outline-none"
-            >
-            <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+
+          <!-- Quick Attendance Filter & Sort Bar -->
+          <div class="flex flex-wrap items-center justify-between gap-2 no-print">
+            <div class="inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-800/90 p-0.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
+              <button type="button" data-course-filter="all" class="course-filter-pill px-2.5 py-1 rounded-lg text-[11px] font-bold transition bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm">
+                All (<span id="courseFilterAllCount">0</span>)
+              </button>
+              <button type="button" data-course-filter="safe" class="course-filter-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold transition text-slate-600 dark:text-slate-300 hover:text-emerald-600">
+                Safe (<span id="courseFilterSafeCount">0</span>)
+              </button>
+              <button type="button" data-course-filter="risk" class="course-filter-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold transition text-slate-600 dark:text-slate-300 hover:text-rose-600">
+                At Risk (<span id="courseFilterRiskCount">0</span>)
+              </button>
+            </div>
+
+            <button type="button" id="courseSortBtn"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[11px] font-semibold text-slate-700 transition"
+              title="Sort subjects by attendance percentage">
+              <i class="fa-solid fa-arrow-up-wide-short text-[10px] text-blue-500"></i>
+              <span id="courseSortLabel">Sort: Default</span>
+            </button>
           </div>
         </div>
 
@@ -589,6 +683,17 @@
               </div>
               <input type="range" id="simUpcomingAttended" min="0" max="10" value="8" class="w-full accent-emerald-600 h-2">
             </div>
+
+            <!-- One-Tap Quick Scenario Presets -->
+            <div class="pt-1">
+              <span class="text-[10px] uppercase font-bold text-slate-400 tracking-wider block mb-1.5">Quick Scenarios</span>
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" data-sim-preset="all" class="sim-preset-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[11px] font-semibold text-slate-700 transition">Attend All</button>
+                <button type="button" data-sim-preset="bunk1" class="sim-preset-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[11px] font-semibold text-slate-700 transition">Bunk 1</button>
+                <button type="button" data-sim-preset="bunk2" class="sim-preset-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[11px] font-semibold text-slate-700 transition">Bunk 2</button>
+                <button type="button" data-sim-preset="target" class="sim-preset-btn px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/20 dark:hover:bg-blue-500/30 border border-blue-200 dark:border-blue-500/35 text-[11px] font-bold text-blue-700 dark:text-blue-300 transition">Match Target</button>
+              </div>
+            </div>
           </div>
 
           <!-- Simulation Projection Output Card -->
@@ -642,7 +747,7 @@
       </div>
 
       <!-- Modal Header -->
-      <div class="px-4 sm:px-5 pt-2 sm:pt-4 pb-3 border-b border-slate-200/80 flex items-start justify-between gap-3 flex-shrink-0">
+      <div id="detailModalHeader" class="px-4 sm:px-5 pt-2 sm:pt-4 pb-3 border-b border-slate-200/80 flex items-start justify-between gap-3 flex-shrink-0">
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-1.5 mb-1">
             <span id="detailCourseTypeBadge" class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-700 uppercase">Theory</span>
@@ -661,19 +766,19 @@
       </div>
 
       <!-- KPI Summary Strip -->
-      <div class="px-4 sm:px-5 py-2.5 bg-slate-50 border-b border-slate-200/80 flex-shrink-0 space-y-2">
+      <div id="detailSummaryStrip" class="px-4 sm:px-5 py-2.5 bg-slate-50 border-b border-slate-200/80 flex-shrink-0 space-y-2">
         <div class="grid grid-cols-4 gap-2 text-center">
           <div class="detail-stat-box bg-white rounded-xl p-2 border border-slate-200/80">
             <span class="text-[9px] uppercase font-bold text-slate-400 block tracking-wider">Present</span>
-            <span id="detailPresentCount" class="text-base sm:text-lg font-extrabold text-emerald-600">0</span>
+            <span id="detailPresentCount" class="text-base sm:text-lg font-extrabold text-emerald-600 dark:text-emerald-400">0</span>
           </div>
           <div class="detail-stat-box bg-white rounded-xl p-2 border border-slate-200/80">
             <span class="text-[9px] uppercase font-bold text-slate-400 block tracking-wider">Absent</span>
-            <span id="detailAbsentCount" class="text-base sm:text-lg font-extrabold text-rose-600">0</span>
+            <span id="detailAbsentCount" class="text-base sm:text-lg font-extrabold text-rose-600 dark:text-rose-400">0</span>
           </div>
           <div class="detail-stat-box bg-white rounded-xl p-2 border border-slate-200/80">
             <span class="text-[9px] uppercase font-bold text-slate-400 block tracking-wider">Total</span>
-            <span id="detailTotalFraction" class="text-base sm:text-lg font-extrabold text-blue-600 font-mono">0/0</span>
+            <span id="detailTotalFraction" class="text-base sm:text-lg font-extrabold text-blue-600 dark:text-blue-400 font-mono">0/0</span>
           </div>
           <div class="detail-stat-box bg-white rounded-xl p-2 border border-slate-200/80">
             <span class="text-[9px] uppercase font-bold text-slate-400 block tracking-wider">Present %</span>
@@ -710,7 +815,7 @@
       </div>
 
       <!-- Sticky Footer Total Row (Mirrors Zudent's Bottom Total Bar) -->
-      <div class="px-4 sm:px-5 py-2.5 bg-slate-50 border-t border-slate-200/80 flex items-center justify-between gap-2 flex-shrink-0">
+      <div id="detailModalFooter" class="px-4 sm:px-5 py-2.5 bg-slate-50 border-t border-slate-200/80 flex items-center justify-between gap-2 flex-shrink-0">
         <span id="detailFooterMeta" class="text-[11px] font-medium text-slate-500 truncate">Recorded sessions from Zudent</span>
         <div class="flex items-center gap-2 flex-shrink-0">
           <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Total:</span>
@@ -721,7 +826,15 @@
     </div>
   </div>
 
+  <!-- Floating Scroll-to-Top Button -->
+  <button type="button" id="scrollTopBtn"
+    class="hidden fixed bottom-5 right-4 sm:bottom-7 sm:right-7 w-10 h-10 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white shadow-lg shadow-indigo-500/30 flex items-center justify-center transition-all no-print"
+    style="z-index: 9000;"
+    title="Back to top" aria-label="Scroll to top">
+    <i class="fa-solid fa-arrow-up text-sm"></i>
+  </button>
+
   <!-- Application Script (Cache Busted to ensure instant update on all phones) -->
-  <script src="/app.js?v=3.0"></script>
+  <script src="/app.js?v=3.1"></script>
 </body>
 </html>
