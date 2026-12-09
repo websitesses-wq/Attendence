@@ -4,6 +4,7 @@ Provides direct, authenticated access to the Zudent AWS AppSync GraphQL backend
 and authentication microservice.
 """
 
+import asyncio
 import math
 from typing import Dict, Any, List, Optional
 import httpx
@@ -110,6 +111,60 @@ class ZudentClient:
     def __init__(self, timeout: float = 20.0):
         self.timeout = timeout
 
+    @staticmethod
+    def normalize_attended_status(raw_val: Any) -> Dict[str, Any]:
+        """
+        Zudent AppSync returns string status codes ('p', 'P', 'a', 'A') in
+        student_wise_attendance_detailed.courses[].attended (not booleans!).
+        """
+        if raw_val is None:
+            return {"status_code": "-", "status_label": "Not Marked", "attended": None}
+        if isinstance(raw_val, bool):
+            return {
+                "status_code": "P" if raw_val else "A",
+                "status_label": "Present" if raw_val else "Absent",
+                "attended": raw_val,
+            }
+        raw_str = str(raw_val).strip()
+        upper = raw_str.upper()
+        if upper in ("P", "PRESENT", "1", "TRUE", "YES"):
+            return {"status_code": "P", "status_label": "Present", "attended": True}
+        if upper in ("A", "ABSENT", "0", "FALSE", "NO"):
+            return {"status_code": "A", "status_label": "Absent", "attended": False}
+        if not raw_str:
+            return {"status_code": "-", "status_label": "Not Marked", "attended": None}
+        return {"status_code": upper, "status_label": raw_str, "attended": None}
+
+    @classmethod
+    def parse_detailed_entries(cls, detailed_list: List[Dict[str, Any]], course_code: str) -> List[Dict[str, Any]]:
+        """Extract session dates, start/end times, and Present/Absent status matching Zudent UI."""
+        target_norm = (course_code or "").strip().upper()
+        sessions: List[Dict[str, Any]] = []
+        for entry in (detailed_list or []):
+            courses_arr = entry.get("courses") or []
+            c_info = next(
+                (c for c in courses_arr if (c.get("course_code") or "").strip().upper() == target_norm),
+                None
+            )
+            if c_info is None:
+                if len(courses_arr) == 1 or (courses_arr and not courses_arr[0].get("course_code")):
+                    c_info = courses_arr[0]
+                elif len(courses_arr) == 0:
+                    c_info = {}
+                else:
+                    continue
+
+            norm = cls.normalize_attended_status(c_info.get("attended") if c_info else None)
+            sessions.append({
+                "date": entry.get("class_date"),
+                "start_time": entry.get("start_time"),
+                "end_time": entry.get("end_time"),
+                "attended": norm["attended"],
+                "status_code": norm["status_code"],
+                "status_label": norm["status_label"],
+            })
+        return sessions
+
     async def sign_in(self, email: str, password: str) -> Dict[str, Any]:
         """
         Authenticate against Zudent Cognito microservice.
@@ -143,7 +198,13 @@ class ZudentClient:
                 raise ValueError("Authentication response did not contain a valid security token.")
             return data
 
-    async def _graphql_query(self, id_token: str, query: str, variables: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    async def _graphql_query(
+        self,
+        id_token: str,
+        query: str,
+        variables: Optional[Dict[str, Any]] = None,
+        client: Optional[httpx.AsyncClient] = None
+    ) -> Dict[str, Any]:
         """Execute a GraphQL query on AppSync endpoint with Cognito idToken."""
         headers = {
             "Authorization": id_token,
@@ -154,99 +215,58 @@ class ZudentClient:
             "query": query,
             "variables": variables or {}
         }
-        async with httpx.AsyncClient(timeout=self.timeout) as client:
+        if client is not None:
             resp = await client.post(GRAPHQL_URL, json=payload, headers=headers)
-            if resp.status_code != 200:
-                raise ValueError(f"GraphQL request error (HTTP {resp.status_code}): {resp.text}")
-            
-            data = resp.json()
-            if "errors" in data and data["errors"]:
-                err_msg = "; ".join([e.get("message", "Unknown GraphQL error") for e in data["errors"]])
-                raise ValueError(f"GraphQL error: {err_msg}")
-            return data.get("data", {})
+        else:
+            async with httpx.AsyncClient(timeout=self.timeout) as temp_client:
+                resp = await temp_client.post(GRAPHQL_URL, json=payload, headers=headers)
 
-    async def fetch_full_attendance(self, email: str, password: str, custom_target: float = 75.0) -> Dict[str, Any]:
-        """
-        Orchestrates full student data retrieval:
-        1. Login -> tokens
-        2. Student profile -> student_id, USN, current_term
-        3. Course registration -> available terms
-        4. Enrolled courses for current term
-        5. For each course -> attendance numbers (xx/xx), accurate percentages, bunks allowed / needed.
-        """
-        auth_data = await self.sign_in(email, password)
-        id_token = auth_data.get("id_token") or auth_data.get("access_token")
+        if resp.status_code != 200:
+            raise ValueError(f"GraphQL request error (HTTP {resp.status_code}): {resp.text}")
 
-        # 1. Fetch Student Profile
-        student_res = await self._graphql_query(
-            id_token,
-            GQL_GET_STUDENT_BY_EMAIL,
-            {"user_email": email.strip()}
-        )
-        student = student_res.get("get_student_by_email")
-        if not student:
-            raise ValueError(f"No student record found associated with '{email}'.")
-        
-        student_id = student.get("_id")
-        core_detail = student.get("core_detail") or {}
-        current_term = core_detail.get("current_term") or 1
-        
-        # 2. Fetch Available Terms
-        try:
-            terms_res = await self._graphql_query(
-                id_token,
-                GQL_GET_COURSE_REG_BY_STUDENT,
-                {"_id": str(student_id)}
-            )
-            reg_terms = [t.get("term") for t in (terms_res.get("get_course_reg_by_student") or []) if t.get("term") is not None]
-            if not reg_terms:
-                reg_terms = [current_term]
-        except Exception:
-            reg_terms = [current_term]
+        data = resp.json()
+        if "errors" in data and data["errors"]:
+            err_msg = "; ".join([e.get("message", "Unknown GraphQL error") for e in data["errors"]])
+            raise ValueError(f"GraphQL error: {err_msg}")
+        return data.get("data", {})
 
-        # Use current term or latest term
-        selected_term = current_term if current_term in reg_terms else reg_terms[0]
+    async def _fetch_course_attendance(
+        self,
+        client: httpx.AsyncClient,
+        sem: asyncio.Semaphore,
+        id_token: str,
+        student_id: str,
+        selected_term: int,
+        course: Dict[str, Any],
+        custom_target: float
+    ) -> Dict[str, Any]:
+        course_code = (course.get("course_code") or "").strip()
+        course_name = (course.get("course_name") or "").strip()
+        course_reg_id = course.get("course_reg_id", "")
+        faculty_name = course.get("faculty_name") or "N/A"
+        course_type = course.get("course_type") or "theory"
 
-        # 3. Fetch Registered Courses
-        courses_res = await self._graphql_query(
-            id_token,
-            GQL_GET_STUDENT_COURSES,
-            {"student_id": str(student_id), "term": str(selected_term)}
-        )
-        student_courses_obj = courses_res.get("get_student_courses") or {}
-        raw_courses = student_courses_obj.get("courses") or []
+        classes_attended = 0
+        classes_held = 0
+        server_percentage = None
+        disable_view = False
+        detailed_classes: List[Dict[str, Any]] = []
 
-        # 4. Fetch Attendance for Each Course
-        courses_attendance: List[Dict[str, Any]] = []
-        total_attended_all = 0
-        total_held_all = 0
-
-        for course in raw_courses:
-            course_code = course.get("course_code", "").strip()
-            course_name = course.get("course_name", "").strip()
-            course_reg_id = course.get("course_reg_id", "")
-            faculty_name = course.get("faculty_name", "N/A")
-            course_type = course.get("course_type", "theory")
-
-            # Default values
-            classes_attended = 0
-            classes_held = 0
-            server_percentage = None
-            disable_view = False
-            detailed_classes: List[Dict[str, Any]] = []
-
-            # Query attendance
+        async def get_summary():
+            nonlocal classes_attended, classes_held, server_percentage, disable_view
             try:
-                att_res = await self._graphql_query(
-                    id_token,
-                    GQL_STUDENT_WISE_ATTENDANCE,
-                    {
-                        "student_id": str(student_id),
-                        "course_code": course_code,
-                        "term": int(selected_term),
-                        "app_name": "student"
-                    }
-                )
+                async with sem:
+                    att_res = await self._graphql_query(
+                        id_token,
+                        GQL_STUDENT_WISE_ATTENDANCE,
+                        {
+                            "student_id": str(student_id),
+                            "course_code": course_code,
+                            "term": int(selected_term),
+                            "app_name": "student"
+                        },
+                        client=client
+                    )
                 att_list = att_res.get("student_wise_attendance") or []
                 if att_list:
                     item = att_list[0]
@@ -257,59 +277,115 @@ class ZudentClient:
             except Exception as e:
                 print(f"Warning: Failed to fetch summary attendance for {course_code}: {e}")
 
-            # Try to fetch detailed log
+        async def get_detailed():
+            nonlocal detailed_classes
             try:
-                detailed_res = await self._graphql_query(
-                    id_token,
-                    GQL_STUDENT_WISE_ATTENDANCE_DETAILED,
-                    {
-                        "student_id": str(student_id),
-                        "course_code": course_code,
-                        "term": int(selected_term)
-                    }
-                )
+                async with sem:
+                    detailed_res = await self._graphql_query(
+                        id_token,
+                        GQL_STUDENT_WISE_ATTENDANCE_DETAILED,
+                        {
+                            "student_id": str(student_id),
+                            "course_code": course_code,
+                            "term": int(selected_term)
+                        },
+                        client=client
+                    )
                 detailed_list = detailed_res.get("student_wise_attendance_detailed") or []
-                for entry in detailed_list:
-                    c_info = next((c for c in (entry.get("courses") or []) if c.get("course_code") == course_code), None)
-                    if c_info:
-                        detailed_classes.append({
-                            "date": entry.get("class_date"),
-                            "start_time": entry.get("start_time"),
-                            "end_time": entry.get("end_time"),
-                            "attended": bool(c_info.get("attended"))
-                        })
+                detailed_classes = self.parse_detailed_entries(detailed_list, course_code)
+            except Exception as e:
+                print(f"Warning: Failed to fetch detailed attendance for {course_code}: {e}")
+
+        await asyncio.gather(get_summary(), get_detailed())
+
+        exact_percentage = round((classes_attended / classes_held) * 100, 2) if classes_held > 0 else 0.0
+        classes_missed = max(0, classes_held - classes_attended)
+        analysis = self.calculate_attendance_metrics(classes_attended, classes_held, custom_target)
+
+        return {
+            "course_code": course_code,
+            "course_name": course_name,
+            "course_reg_id": course_reg_id,
+            "faculty_name": faculty_name,
+            "course_type": course_type,
+            "classes_attended": classes_attended,
+            "classes_held": classes_held,
+            "classes_missed": classes_missed,
+            "attendance_fraction": f"{classes_attended}/{classes_held}",
+            "exact_percentage": exact_percentage,
+            "server_percentage": server_percentage,
+            "disable_view": disable_view,
+            "metrics": analysis,
+            "detailed_history": detailed_classes
+        }
+
+    async def fetch_full_attendance(self, email: str, password: str, custom_target: float = 75.0) -> Dict[str, Any]:
+        """
+        Orchestrates full student data retrieval:
+        1. Login -> tokens
+        2. Student profile -> student_id, USN, current_term
+        3. Course registration -> available terms
+        4. Enrolled courses for current term
+        5. For each course (concurrently) -> summary numbers, detailed session logs, bunks.
+        """
+        auth_data = await self.sign_in(email, password)
+        id_token = auth_data.get("id_token") or auth_data.get("access_token")
+
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            # 1. Fetch Student Profile
+            student_res = await self._graphql_query(
+                id_token,
+                GQL_GET_STUDENT_BY_EMAIL,
+                {"user_email": email.strip()},
+                client=client
+            )
+            student = student_res.get("get_student_by_email")
+            if not student:
+                raise ValueError(f"No student record found associated with '{email}'.")
+
+            student_id = student.get("_id")
+            core_detail = student.get("core_detail") or {}
+            current_term = core_detail.get("current_term") or 1
+
+            # 2. Fetch Available Terms
+            try:
+                terms_res = await self._graphql_query(
+                    id_token,
+                    GQL_GET_COURSE_REG_BY_STUDENT,
+                    {"_id": str(student_id)},
+                    client=client
+                )
+                reg_terms = [t.get("term") for t in (terms_res.get("get_course_reg_by_student") or []) if t.get("term") is not None]
+                if not reg_terms:
+                    reg_terms = [current_term]
             except Exception:
-                pass
+                reg_terms = [current_term]
 
-            # Calculate mathematically accurate percentage
-            if classes_held > 0:
-                exact_percentage = round((classes_attended / classes_held) * 100, 2)
-            else:
-                exact_percentage = 0.0
+            # Use current term or latest term
+            selected_term = current_term if current_term in reg_terms else reg_terms[0]
 
-            classes_missed = max(0, classes_held - classes_attended)
-            total_attended_all += classes_attended
-            total_held_all += classes_held
+            # 3. Fetch Registered Courses
+            courses_res = await self._graphql_query(
+                id_token,
+                GQL_GET_STUDENT_COURSES,
+                {"student_id": str(student_id), "term": str(selected_term)},
+                client=client
+            )
+            student_courses_obj = courses_res.get("get_student_courses") or {}
+            raw_courses = student_courses_obj.get("courses") or []
 
-            # Calculate target analytics for 75%, 85%, and custom_target
-            analysis = self.calculate_attendance_metrics(classes_attended, classes_held, custom_target)
+            # 4. Fetch Summary & Detailed Attendance Concurrently for Each Course
+            sem = asyncio.Semaphore(8)
+            tasks = [
+                self._fetch_course_attendance(
+                    client, sem, id_token, str(student_id), int(selected_term), course, custom_target
+                )
+                for course in raw_courses
+            ]
+            courses_attendance: List[Dict[str, Any]] = list(await asyncio.gather(*tasks))
 
-            courses_attendance.append({
-                "course_code": course_code,
-                "course_name": course_name,
-                "course_reg_id": course_reg_id,
-                "faculty_name": faculty_name,
-                "course_type": course_type,
-                "classes_attended": classes_attended,
-                "classes_held": classes_held,
-                "classes_missed": classes_missed,
-                "attendance_fraction": f"{classes_attended}/{classes_held}",
-                "exact_percentage": exact_percentage,
-                "server_percentage": server_percentage,
-                "disable_view": disable_view,
-                "metrics": analysis,
-                "detailed_history": detailed_classes
-            })
+        total_attended_all = sum(c["classes_attended"] for c in courses_attendance)
+        total_held_all = sum(c["classes_held"] for c in courses_attendance)
 
         # Overall summary
         overall_percentage = round((total_attended_all / total_held_all * 100), 2) if total_held_all > 0 else 0.0

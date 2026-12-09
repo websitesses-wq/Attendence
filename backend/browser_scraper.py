@@ -11,9 +11,16 @@ Automates the actual Chromium browser to:
 
 import os
 import re
-import math
+import json
 import asyncio
 from typing import Dict, Any, List, Optional
+import httpx
+
+from backend.zudent_api import (
+    ZudentClient,
+    GQL_STUDENT_WISE_ATTENDANCE,
+    GQL_STUDENT_WISE_ATTENDANCE_DETAILED,
+)
 
 try:
     from playwright.async_api import async_playwright
@@ -42,6 +49,8 @@ class ZudentBrowserScraper:
         captured_student_data = {}
         captured_courses = []
         captured_attendance_map = {} # course_code -> {attended, held, server_pct}
+        captured_detailed_map = {}   # course_code -> List[detailed entries]
+        captured_auth_token = None
         error_message = None
 
         launch_args = {
@@ -58,6 +67,17 @@ class ZudentBrowserScraper:
                 user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
             )
             page = await context.new_page()
+
+            # Capture Cognito JWT token from outgoing GraphQL requests
+            def handle_request(request):
+                nonlocal captured_auth_token
+                try:
+                    if "graphql" in request.url and not captured_auth_token:
+                        auth_hdr = request.headers.get("authorization") or request.headers.get("Authorization")
+                        if auth_hdr:
+                            captured_auth_token = auth_hdr
+                except Exception:
+                    pass
 
             # Listen for GraphQL network responses to capture exact data as the frontend receives it
             async def handle_response(response):
@@ -77,9 +97,20 @@ class ZudentBrowserScraper:
                                 c_code = itm.get("course_code")
                                 if c_code:
                                     captured_attendance_map[c_code] = itm
+                        if "student_wise_attendance_detailed" in data:
+                            det_items = data["student_wise_attendance_detailed"] or []
+                            try:
+                                post_data = response.request.post_data
+                                req_json = json.loads(post_data) if post_data else {}
+                                req_code = (req_json.get("variables") or {}).get("course_code")
+                            except Exception:
+                                req_code = None
+                            if req_code:
+                                captured_detailed_map[req_code] = ZudentClient.parse_detailed_entries(det_items, req_code)
                 except Exception:
                     pass
 
+            page.on("request", handle_request)
             page.on("response", handle_response)
 
             try:
@@ -142,6 +173,55 @@ class ZudentBrowserScraper:
         core_detail = captured_student_data.get("core_detail") or {}
         current_term = core_detail.get("current_term") or 1
 
+        # Fill any missing summary / detailed attendance records using the captured Cognito token
+        if captured_auth_token and student_id != "student":
+            z_client = ZudentClient(timeout=20.0)
+            sem = asyncio.Semaphore(8)
+
+            async def backfill_course(http_client: httpx.AsyncClient, c_code: str):
+                if c_code not in captured_attendance_map:
+                    try:
+                        async with sem:
+                            att_res = await z_client._graphql_query(
+                                captured_auth_token,
+                                GQL_STUDENT_WISE_ATTENDANCE,
+                                {
+                                    "student_id": str(student_id),
+                                    "course_code": c_code,
+                                    "term": int(current_term),
+                                    "app_name": "student"
+                                },
+                                client=http_client
+                            )
+                        att_list = att_res.get("student_wise_attendance") or []
+                        if att_list:
+                            captured_attendance_map[c_code] = att_list[0]
+                    except Exception:
+                        pass
+                if c_code not in captured_detailed_map:
+                    try:
+                        async with sem:
+                            det_res = await z_client._graphql_query(
+                                captured_auth_token,
+                                GQL_STUDENT_WISE_ATTENDANCE_DETAILED,
+                                {
+                                    "student_id": str(student_id),
+                                    "course_code": c_code,
+                                    "term": int(current_term)
+                                },
+                                client=http_client
+                            )
+                        det_list = det_res.get("student_wise_attendance_detailed") or []
+                        captured_detailed_map[c_code] = ZudentClient.parse_detailed_entries(det_list, c_code)
+                    except Exception:
+                        pass
+
+            async with httpx.AsyncClient(timeout=20.0) as http_client:
+                await asyncio.gather(*(
+                    backfill_course(http_client, (c.get("course_code") or "").strip())
+                    for c in captured_courses if (c.get("course_code") or "").strip()
+                ))
+
         courses_attendance: List[Dict[str, Any]] = []
         total_attended_all = 0
         total_held_all = 0
@@ -156,6 +236,8 @@ class ZudentBrowserScraper:
             classes_attended = int(att_info.get("classes_attended") or 0)
             classes_held = int(att_info.get("classes_held") or 0)
             server_percentage = att_info.get("percentage_value")
+            disable_view = bool(att_info.get("disable_attendance_view", False))
+            detailed_history = captured_detailed_map.get(course_code, [])
 
             exact_percentage = round((classes_attended / classes_held * 100), 2) if classes_held > 0 else 0.0
             total_attended_all += classes_attended
@@ -166,6 +248,7 @@ class ZudentBrowserScraper:
             courses_attendance.append({
                 "course_code": course_code,
                 "course_name": course_name,
+                "course_reg_id": course.get("course_reg_id", ""),
                 "faculty_name": faculty_name,
                 "course_type": course_type,
                 "classes_attended": classes_attended,
@@ -174,7 +257,9 @@ class ZudentBrowserScraper:
                 "attendance_fraction": f"{classes_attended}/{classes_held}",
                 "exact_percentage": exact_percentage,
                 "server_percentage": server_percentage,
-                "metrics": metrics
+                "disable_view": disable_view,
+                "metrics": metrics,
+                "detailed_history": detailed_history,
             })
 
         overall_percentage = round((total_attended_all / total_held_all * 100), 2) if total_held_all > 0 else 0.0
@@ -208,60 +293,5 @@ class ZudentBrowserScraper:
 
     @staticmethod
     def _calculate_metrics(attended: int, held: int, custom_target: float = 75.0) -> Dict[str, Any]:
-        if held == 0:
-            return {
-                "status": "No Classes",
-                "status_color": "gray",
-                "targets": {
-                    "75": {"bunks_allowed": 0, "classes_needed": 0, "status": "No Classes"},
-                    "85": {"bunks_allowed": 0, "classes_needed": 0, "status": "No Classes"},
-                    "custom": {"target": custom_target, "bunks_allowed": 0, "classes_needed": 0, "status": "No Classes"}
-                }
-            }
-        curr_pct = (attended / held) * 100
-
-        def eval_target(target_pct: float) -> Dict[str, Any]:
-            t = target_pct / 100.0
-            if curr_pct >= target_pct:
-                bunks = math.floor((attended - (t * held)) / t) if t > 0 else 0
-                return {
-                    "target_percent": target_pct,
-                    "achieved": True,
-                    "bunks_allowed": max(0, bunks),
-                    "classes_needed": 0,
-                    "message": f"Safe! You can miss {max(0, bunks)} more class(es) and remain at or above {target_pct}%."
-                }
-            else:
-                classes_req = 9999 if t >= 1.0 else math.ceil(((t * held) - attended) / (1.0 - t))
-                return {
-                    "target_percent": target_pct,
-                    "achieved": False,
-                    "bunks_allowed": 0,
-                    "classes_needed": max(1, classes_req),
-                    "message": f"Attention! You must attend {max(1, classes_req)} consecutive class(es) to reach {target_pct}%."
-                }
-
-        t75 = eval_target(75.0)
-        t85 = eval_target(85.0)
-        t_custom = eval_target(custom_target)
-
-        if curr_pct >= 85.0:
-            status = "Healthy"
-            status_color = "emerald"
-        elif curr_pct >= 75.0:
-            status = "Moderate"
-            status_color = "amber"
-        else:
-            status = "Critical (Below 75%)"
-            status_color = "rose"
-
-        return {
-            "status": status,
-            "status_color": status_color,
-            "targets": {
-                "75": t75,
-                "85": t85,
-                "custom": t_custom
-            }
-        }
+        return ZudentClient.calculate_attendance_metrics(attended, held, custom_target)
 

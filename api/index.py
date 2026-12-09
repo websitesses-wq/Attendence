@@ -4,6 +4,7 @@ Single-file FastAPI application, no cross-directory imports needed.
 """
 
 import os
+import asyncio
 import math
 import traceback
 import tempfile
@@ -49,6 +50,70 @@ query StudentWiseAttendance($student_id: String!, $course_code: String!, $term: 
   }
 }
 """
+GQL_ATTENDANCE_DETAILED = """
+query StudentWiseAttendanceDetailed($student_id: String!, $term: Int!, $course_code: String!) {
+  student_wise_attendance_detailed(student_id: $student_id, course_code: $course_code, term: $term) {
+    class_date
+    start_time
+    end_time
+    courses {
+      course_code
+      attended
+    }
+  }
+}
+"""
+
+
+def normalize_attended_status(raw_val: Any) -> Dict[str, Any]:
+    """Normalize Zudent string attendance codes ('p', 'P', 'a', 'A') or booleans accurately."""
+    if raw_val is None:
+        return {"status_code": "-", "status_label": "Not Marked", "attended": None}
+    if isinstance(raw_val, bool):
+        return {
+            "status_code": "P" if raw_val else "A",
+            "status_label": "Present" if raw_val else "Absent",
+            "attended": raw_val,
+        }
+    raw_str = str(raw_val).strip()
+    upper = raw_str.upper()
+    if upper in ("P", "PRESENT", "1", "TRUE", "YES"):
+        return {"status_code": "P", "status_label": "Present", "attended": True}
+    if upper in ("A", "ABSENT", "0", "FALSE", "NO"):
+        return {"status_code": "A", "status_label": "Absent", "attended": False}
+    if not raw_str:
+        return {"status_code": "-", "status_label": "Not Marked", "attended": None}
+    return {"status_code": upper, "status_label": raw_str, "attended": None}
+
+
+def parse_detailed_entries(detailed_list: List[Dict[str, Any]], course_code: str) -> List[Dict[str, Any]]:
+    """Extract session dates, start/end times, and Present/Absent status matching Zudent UI."""
+    target_norm = (course_code or "").strip().upper()
+    sessions: List[Dict[str, Any]] = []
+    for entry in (detailed_list or []):
+        courses_arr = entry.get("courses") or []
+        c_info = next(
+            (c for c in courses_arr if (c.get("course_code") or "").strip().upper() == target_norm),
+            None
+        )
+        if c_info is None:
+            if len(courses_arr) == 1 or (courses_arr and not courses_arr[0].get("course_code")):
+                c_info = courses_arr[0]
+            elif len(courses_arr) == 0:
+                c_info = {}
+            else:
+                continue
+
+        norm = normalize_attended_status(c_info.get("attended") if c_info else None)
+        sessions.append({
+            "date": entry.get("class_date"),
+            "start_time": entry.get("start_time"),
+            "end_time": entry.get("end_time"),
+            "attended": norm["attended"],
+            "status_code": norm["status_code"],
+            "status_label": norm["status_label"],
+        })
+    return sessions
 
 
 def calc_metrics(attended: int, held: int, custom_target: float = 75.0) -> Dict[str, Any]:
@@ -83,25 +148,97 @@ def calc_metrics(attended: int, held: int, custom_target: float = 75.0) -> Dict[
             "targets": {"75": eval_t(75.0), "85": eval_t(85.0), "custom": {**eval_t(custom_target), "target": custom_target}}}
 
 
-async def graphql_query(id_token: str, query: str, variables: Optional[Dict] = None) -> Dict:
+async def graphql_query(
+    id_token: str,
+    query: str,
+    variables: Optional[Dict] = None,
+    client: Optional[httpx.AsyncClient] = None
+) -> Dict:
     headers = {
         "Authorization": id_token,
         "Content-Type": "application/json",
         "User-Agent": "Mozilla/5.0 ZudentAnalyzer/1.0"
     }
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        resp = await client.post(GRAPHQL_URL, json={"query": query, "variables": variables or {}}, headers=headers)
-        if resp.status_code != 200:
-            raise ValueError(f"GraphQL HTTP {resp.status_code}: {resp.text[:200]}")
-        data = resp.json()
-        if "errors" in data and data["errors"]:
-            raise ValueError("; ".join(e.get("message", "GraphQL error") for e in data["errors"]))
-        return data.get("data", {})
+    payload = {"query": query, "variables": variables or {}}
+    if client is not None:
+        resp = await client.post(GRAPHQL_URL, json=payload, headers=headers)
+    else:
+        async with httpx.AsyncClient(timeout=30.0) as temp_client:
+            resp = await temp_client.post(GRAPHQL_URL, json=payload, headers=headers)
+    if resp.status_code != 200:
+        raise ValueError(f"GraphQL HTTP {resp.status_code}: {resp.text[:200]}")
+    data = resp.json()
+    if "errors" in data and data["errors"]:
+        raise ValueError("; ".join(e.get("message", "GraphQL error") for e in data["errors"]))
+    return data.get("data", {})
+
+
+async def fetch_course_attendance(
+    client: httpx.AsyncClient,
+    sem: asyncio.Semaphore,
+    id_token: str,
+    student_id: str,
+    sel_term: int,
+    c: Dict[str, Any],
+    target: float
+) -> Dict[str, Any]:
+    code = (c.get("course_code") or "").strip()
+    item: Dict[str, Any] = {}
+    detailed_history: List[Dict[str, Any]] = []
+
+    async def get_summary():
+        nonlocal item
+        try:
+            async with sem:
+                ad = await graphql_query(id_token, GQL_ATTENDANCE, {
+                    "student_id": str(student_id), "course_code": code,
+                    "term": int(sel_term), "app_name": "student"
+                }, client=client)
+            att_list = ad.get("student_wise_attendance") or []
+            item = att_list[0] if att_list else {}
+        except Exception:
+            item = {}
+
+    async def get_detailed():
+        nonlocal detailed_history
+        try:
+            async with sem:
+                dd = await graphql_query(id_token, GQL_ATTENDANCE_DETAILED, {
+                    "student_id": str(student_id), "course_code": code,
+                    "term": int(sel_term)
+                }, client=client)
+            detailed_list = dd.get("student_wise_attendance_detailed") or []
+            detailed_history = parse_detailed_entries(detailed_list, code)
+        except Exception:
+            detailed_history = []
+
+    await asyncio.gather(get_summary(), get_detailed())
+
+    attended = int(item.get("classes_attended") or 0)
+    held = int(item.get("classes_held") or 0)
+    pct = round((attended / held * 100), 2) if held > 0 else 0.0
+
+    return {
+        "course_code": code,
+        "course_name": (c.get("course_name") or "").strip(),
+        "course_reg_id": c.get("course_reg_id") or "",
+        "faculty_name": c.get("faculty_name") or "N/A",
+        "course_type": c.get("course_type") or "theory",
+        "classes_attended": attended,
+        "classes_held": held,
+        "classes_missed": max(0, held - attended),
+        "attendance_fraction": f"{attended}/{held}",
+        "exact_percentage": pct,
+        "server_percentage": item.get("percentage_value"),
+        "disable_view": bool(item.get("disable_attendance_view", False)),
+        "metrics": calc_metrics(attended, held, target),
+        "detailed_history": detailed_history,
+    }
 
 
 async def fetch_attendance(email: str, password: str, target: float = 75.0) -> Dict[str, Any]:
-    # 1. Sign in
     async with httpx.AsyncClient(timeout=30.0) as client:
+        # 1. Sign in
         r = await client.post(SIGNIN_URL,
             json={"user_email": email.strip(), "password": password, "app_name": "student"},
             headers={"Content-Type": "application/json",
@@ -114,70 +251,45 @@ async def fetch_attendance(email: str, password: str, target: float = 75.0) -> D
             raise ValueError(f"Login failed: {msg}")
         auth = r.json()
 
-    id_token = auth.get("id_token") or auth.get("access_token") or ""
-    if not id_token:
-        raise ValueError("Authentication succeeded but no access token was returned.")
+        id_token = auth.get("id_token") or auth.get("access_token") or ""
+        if not id_token:
+            raise ValueError("Authentication succeeded but no access token was returned.")
 
-    # 2. Student profile
-    sd = await graphql_query(id_token, GQL_STUDENT_BY_EMAIL, {"user_email": email.strip()})
-    student = sd.get("get_student_by_email")
-    if not student:
-        raise ValueError(f"No student record found for '{email}'.")
+        # 2. Student profile
+        sd = await graphql_query(id_token, GQL_STUDENT_BY_EMAIL, {"user_email": email.strip()}, client=client)
+        student = sd.get("get_student_by_email")
+        if not student:
+            raise ValueError(f"No student record found for '{email}'.")
 
-    student_id = student["_id"]
-    core = student.get("core_detail") or {}
-    current_term = core.get("current_term") or 1
+        student_id = student["_id"]
+        core = student.get("core_detail") or {}
+        current_term = core.get("current_term") or 1
 
-    # 3. Terms
-    try:
-        td = await graphql_query(id_token, GQL_COURSE_REG, {"_id": str(student_id)})
-        reg_terms = [t["term"] for t in (td.get("get_course_reg_by_student") or []) if t.get("term") is not None]
-        if not reg_terms:
-            reg_terms = [current_term]
-    except Exception:
-        reg_terms = [current_term]
-
-    sel_term = current_term if current_term in reg_terms else reg_terms[0]
-
-    # 4. Courses
-    cd = await graphql_query(id_token, GQL_STUDENT_COURSES, {"student_id": str(student_id), "term": str(sel_term)})
-    raw_courses = (cd.get("get_student_courses") or {}).get("courses") or []
-
-    # 5. Attendance per course
-    courses_out: List[Dict] = []
-    total_att = total_held = 0
-
-    for c in raw_courses:
-        code = (c.get("course_code") or "").strip()
+        # 3. Terms
         try:
-            ad = await graphql_query(id_token, GQL_ATTENDANCE, {
-                "student_id": str(student_id), "course_code": code,
-                "term": int(sel_term), "app_name": "student"
-            })
-            att_list = ad.get("student_wise_attendance") or []
-            item = att_list[0] if att_list else {}
+            td = await graphql_query(id_token, GQL_COURSE_REG, {"_id": str(student_id)}, client=client)
+            reg_terms = [t["term"] for t in (td.get("get_course_reg_by_student") or []) if t.get("term") is not None]
+            if not reg_terms:
+                reg_terms = [current_term]
         except Exception:
-            item = {}
+            reg_terms = [current_term]
 
-        attended = int(item.get("classes_attended") or 0)
-        held = int(item.get("classes_held") or 0)
-        pct = round((attended / held * 100), 2) if held > 0 else 0.0
-        total_att += attended
-        total_held += held
+        sel_term = current_term if current_term in reg_terms else reg_terms[0]
 
-        courses_out.append({
-            "course_code": code,
-            "course_name": (c.get("course_name") or "").strip(),
-            "faculty_name": c.get("faculty_name") or "N/A",
-            "course_type": c.get("course_type") or "theory",
-            "classes_attended": attended,
-            "classes_held": held,
-            "classes_missed": max(0, held - attended),
-            "attendance_fraction": f"{attended}/{held}",
-            "exact_percentage": pct,
-            "server_percentage": item.get("percentage_value"),
-            "metrics": calc_metrics(attended, held, target)
-        })
+        # 4. Courses
+        cd = await graphql_query(id_token, GQL_STUDENT_COURSES, {"student_id": str(student_id), "term": str(sel_term)}, client=client)
+        raw_courses = (cd.get("get_student_courses") or {}).get("courses") or []
+
+        # 5. Summary + Detailed Attendance per course concurrently
+        sem = asyncio.Semaphore(8)
+        tasks = [
+            fetch_course_attendance(client, sem, id_token, str(student_id), int(sel_term), c, target)
+            for c in raw_courses
+        ]
+        courses_out: List[Dict] = list(await asyncio.gather(*tasks))
+
+    total_att = sum(c["classes_attended"] for c in courses_out)
+    total_held = sum(c["classes_held"] for c in courses_out)
 
     overall_pct = round((total_att / total_held * 100), 2) if total_held > 0 else 0.0
 

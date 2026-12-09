@@ -74,6 +74,32 @@ const simChangePct = document.getElementById('simChangePct');
 const simStatusPill = document.getElementById('simStatusPill');
 const simAdviceText = document.getElementById('simAdviceText');
 
+// Detailed Attendance Modal Elements
+const attendanceDetailModal = document.getElementById('attendanceDetailModal');
+const closeDetailModalBtn = document.getElementById('closeDetailModalBtn');
+const detailCourseTypeBadge = document.getElementById('detailCourseTypeBadge');
+const detailCourseCode = document.getElementById('detailCourseCode');
+const detailStatusBadge = document.getElementById('detailStatusBadge');
+const detailModalTitle = document.getElementById('detailModalTitle');
+const detailFacultyName = document.getElementById('detailFacultyName');
+const detailPresentCount = document.getElementById('detailPresentCount');
+const detailAbsentCount = document.getElementById('detailAbsentCount');
+const detailTotalFraction = document.getElementById('detailTotalFraction');
+const detailPctValue = document.getElementById('detailPctValue');
+const detailAdviceBanner = document.getElementById('detailAdviceBanner');
+const detailFilterAllCount = document.getElementById('detailFilterAllCount');
+const detailFilterPresentCount = document.getElementById('detailFilterPresentCount');
+const detailFilterAbsentCount = document.getElementById('detailFilterAbsentCount');
+const detailSortBtn = document.getElementById('detailSortBtn');
+const detailSortLabel = document.getElementById('detailSortLabel');
+const detailSessionsList = document.getElementById('detailSessionsList');
+const detailFooterMeta = document.getElementById('detailFooterMeta');
+const detailFooterTotal = document.getElementById('detailFooterTotal');
+
+let activeDetailCourseIndex = null;
+let detailFilterMode = 'all'; // 'all' | 'present' | 'absent'
+let detailSortNewestFirst = true;
+
 // ── Unified Dynamic Status Resolver (Changes with Selected Target %) ──────────
 function getAttendanceStatus(percentage, target) {
   if (percentage >= target) {
@@ -167,6 +193,9 @@ function setTargetPercentage(val) {
     renderAttendanceData(currentAttendanceData, newTarget);
     alignAttendedToTarget();
     updateSimulator();
+    if (activeDetailCourseIndex !== null && attendanceDetailModal && !attendanceDetailModal.classList.contains('hidden')) {
+      renderCourseDetailModal();
+    }
   }
 }
 
@@ -358,11 +387,11 @@ function renderCoursesTable(courses, target) {
   coursesTableBody.innerHTML = '';
 
   if (courses.length === 0) {
-    coursesTableBody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-400">No course attendance records found.</td></tr>`;
+    coursesTableBody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-slate-400">No course attendance records found.</td></tr>`;
     return;
   }
 
-  courses.forEach(c => {
+  courses.forEach((c, idx) => {
     const tr = document.createElement('tr');
     tr.className = 'hover:bg-slate-50/80 transition-colors';
 
@@ -420,8 +449,18 @@ function renderCoursesTable(courses, target) {
       <td class="py-3 px-4 text-center">
         ${statusBadge}
       </td>
-      <td class="py-3 px-5">
+      <td class="py-3 px-4">
         ${adviceHtml}
+      </td>
+      <td class="py-3 px-4 text-right align-top">
+        <button type="button"
+          data-course-index="${idx}"
+          class="course-detail-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 active:scale-95 text-indigo-700 dark:bg-indigo-500/20 dark:hover:bg-indigo-500/30 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-400/30 text-xs font-bold transition shadow-xs whitespace-nowrap"
+          title="View attendance details (dates, present &amp; absent)"
+          aria-label="View attendance details for ${escapeHtml(c.course_name || c.course_code)}">
+          <i class="fa-regular fa-calendar-check"></i>
+          <span>Details</span>
+        </button>
       </td>
     `;
     coursesTableBody.appendChild(tr);
@@ -438,7 +477,7 @@ function renderMobileCards(courses, target) {
     return;
   }
 
-  courses.forEach(c => {
+  courses.forEach((c, idx) => {
     const card = document.createElement('div');
     card.className = 'course-mobile-card bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm space-y-2.5';
 
@@ -483,9 +522,19 @@ function renderMobileCards(courses, target) {
           <h4 class="font-bold text-slate-900 text-xs sm:text-sm leading-snug line-clamp-2">${escapeHtml(c.course_name || c.course_code)}</h4>
           <div class="text-[10.5px] text-slate-400 font-mono mt-0.5 truncate">${escapeHtml(c.course_code)} &bull; ${escapeHtml(c.faculty_name || 'N/A')}</div>
         </div>
-        <div class="flex items-center gap-1 flex-shrink-0">
-          ${typeIcon}
-          ${statusBadge}
+        <div class="flex flex-col items-end gap-1.5 flex-shrink-0">
+          <button type="button"
+            data-course-index="${idx}"
+            class="course-detail-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 active:scale-95 text-indigo-700 dark:bg-indigo-500/20 dark:hover:bg-indigo-500/30 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-400/30 text-[10.5px] font-bold transition shadow-xs"
+            title="View attendance details (dates, present &amp; absent)"
+            aria-label="View attendance details for ${escapeHtml(c.course_name || c.course_code)}">
+            <i class="fa-regular fa-calendar-check text-[11px]"></i>
+            <span>Details</span>
+          </button>
+          <div class="flex items-center gap-1">
+            ${typeIcon}
+            ${statusBadge}
+          </div>
         </div>
       </div>
 
@@ -676,6 +725,50 @@ function updateSimulator() {
 }
 
 // ── Demo Data Generator ───────────────────────────────────────────────────────
+function buildDemoHistory(held, attended, baseSeedOffset, isLab) {
+  const slots = isLab
+    ? [['14:00', '16:00'], ['10:00', '12:00']]
+    : [['09:00', '10:00'], ['10:15', '11:15'], ['11:30', '12:30'], ['14:00', '15:00']];
+  const absentCount = Math.max(0, held - attended);
+  // Spread absent sessions naturally across the term so both present & absent dates are clear
+  const absentIndices = new Set();
+  if (absentCount > 0 && held > 0) {
+    const step = held / absentCount;
+    for (let k = 0; k < absentCount; k++) {
+      let idx = Math.min(held - 1, Math.floor((k + 0.5) * step));
+      while (absentIndices.has(idx) && idx < held - 1) idx++;
+      absentIndices.add(idx);
+    }
+  }
+
+  const sessions = [];
+  const startDate = new Date(2026, 7, 17); // 17 Aug 2026 (Monday)
+  let dayOffset = baseSeedOffset;
+  for (let i = 0; i < held; i++) {
+    // Advance 1-2 working days cleanly, skipping Sundays
+    dayOffset += (i % 3 === 0 ? 2 : 1);
+    const dt = new Date(startDate.getTime());
+    dt.setDate(startDate.getDate() + dayOffset);
+    if (dt.getDay() === 0) dt.setDate(dt.getDate() + 1);
+
+    const yyyy = dt.getFullYear();
+    const mm = String(dt.getMonth() + 1).padStart(2, '0');
+    const dd = String(dt.getDate()).padStart(2, '0');
+    const slot = slots[(i + baseSeedOffset) % slots.length];
+    const isAbsent = absentIndices.has(i);
+
+    sessions.push({
+      date: `${yyyy}-${mm}-${dd}`,
+      start_time: slot[0],
+      end_time: slot[1],
+      attended: !isAbsent,
+      status_code: isAbsent ? 'A' : 'P',
+      status_label: isAbsent ? 'Absent' : 'Present'
+    });
+  }
+  return sessions;
+}
+
 function loadDemoData() {
   const currentSelectedTarget = parseFloat(targetPercentSelect.value) || 85.0;
 
@@ -687,7 +780,9 @@ function loadDemoData() {
       course_type: "theory",
       classes_attended: 28,
       classes_held: 32,
-      exact_percentage: 87.50
+      exact_percentage: 87.50,
+      disable_view: false,
+      detailed_history: buildDemoHistory(32, 28, 0, false)
     },
     {
       course_code: "21CS62",
@@ -696,7 +791,9 @@ function loadDemoData() {
       course_type: "theory",
       classes_attended: 31,
       classes_held: 34,
-      exact_percentage: 91.18
+      exact_percentage: 91.18,
+      disable_view: false,
+      detailed_history: buildDemoHistory(34, 31, 1, false)
     },
     {
       course_code: "21CS63",
@@ -705,7 +802,9 @@ function loadDemoData() {
       course_type: "theory",
       classes_attended: 22,
       classes_held: 30,
-      exact_percentage: 73.33
+      exact_percentage: 73.33,
+      disable_view: false,
+      detailed_history: buildDemoHistory(30, 22, 2, false)
     },
     {
       course_code: "21CSL66",
@@ -714,7 +813,9 @@ function loadDemoData() {
       course_type: "lab",
       classes_attended: 14,
       classes_held: 14,
-      exact_percentage: 100.0
+      exact_percentage: 100.0,
+      disable_view: false,
+      detailed_history: buildDemoHistory(14, 14, 1, true)
     },
     {
       course_code: "21CSL67",
@@ -723,7 +824,9 @@ function loadDemoData() {
       course_type: "lab",
       classes_attended: 11,
       classes_held: 13,
-      exact_percentage: 84.62
+      exact_percentage: 84.62,
+      disable_view: false,
+      detailed_history: buildDemoHistory(13, 11, 3, true)
     }
   ];
 
@@ -755,6 +858,399 @@ function loadDemoData() {
   };
 
   renderAttendanceData(demoData, currentSelectedTarget);
+}
+
+// ── Date/Time Formatters & Detailed Attendance Modal Logic ────────────────────
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function parseClassDateInfo(rawDate) {
+  if (rawDate === null || rawDate === undefined || rawDate === '') {
+    return { display: 'Date N/A', weekday: '', sortTs: 0 };
+  }
+
+  let dt = null;
+  const s = String(rawDate).trim();
+
+  // Handle pure numeric epoch (ms or seconds)
+  if (/^\d{10,13}$/.test(s)) {
+    const num = Number(s);
+    dt = new Date(s.length === 10 ? num * 1000 : num);
+  } else {
+    // Handle YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss... cleanly without timezone shift on midnight
+    const isoMatch = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T\s].*)?$/);
+    if (isoMatch) {
+      dt = new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]));
+    } else {
+      const dmyMatch = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+      if (dmyMatch) {
+        dt = new Date(Number(dmyMatch[3]), Number(dmyMatch[2]) - 1, Number(dmyMatch[1]));
+      } else {
+        const parsed = new Date(s);
+        if (!Number.isNaN(parsed.getTime())) dt = parsed;
+      }
+    }
+  }
+
+  if (!dt || Number.isNaN(dt.getTime())) {
+    return { display: s, weekday: '', sortTs: 0 };
+  }
+
+  const dd = String(dt.getDate()).padStart(2, '0');
+  const mmm = MONTHS_SHORT[dt.getMonth()];
+  const yyyy = dt.getFullYear();
+  const weekday = DAYS_SHORT[dt.getDay()];
+  return {
+    display: `${dd} ${mmm} ${yyyy}`,
+    weekday,
+    sortTs: dt.getTime()
+  };
+}
+
+function parseMinutesFromTime(rawTime) {
+  if (!rawTime) return 0;
+  const s = String(rawTime).trim().toUpperCase();
+  const m = s.match(/^(\d{1,2}):(\d{1,2})(?::\d{1,2})?\s*(AM|PM)?$/);
+  if (!m) return 0;
+  let hh = parseInt(m[1], 10);
+  const mm = parseInt(m[2], 10);
+  const ampm = m[3];
+  if (ampm === 'PM' && hh < 12) hh += 12;
+  if (ampm === 'AM' && hh === 12) hh = 0;
+  return hh * 60 + mm;
+}
+
+function formatSingleTime(rawTime) {
+  if (!rawTime) return '';
+  const s = String(rawTime).trim();
+  const m = s.match(/^(\d{1,2}):(\d{1,2})(?::\d{1,2})?\s*(AM|PM|am|pm)?$/);
+  if (!m) return s;
+
+  let hh = parseInt(m[1], 10);
+  const mm = String(parseInt(m[2], 10)).padStart(2, '0');
+  let period = m[3] ? m[3].toUpperCase() : '';
+
+  if (!period) {
+    period = hh >= 12 ? 'PM' : 'AM';
+    hh = hh % 12;
+    if (hh === 0) hh = 12;
+  } else {
+    hh = hh % 12;
+    if (hh === 0) hh = 12;
+  }
+  return `${String(hh).padStart(2, '0')}:${mm} ${period}`;
+}
+
+function formatTimeRange(startTime, endTime) {
+  const startFmt = formatSingleTime(startTime);
+  const endFmt = formatSingleTime(endTime);
+  if (startFmt && endFmt) return `${startFmt} - ${endFmt}`;
+  if (startFmt) return startFmt;
+  if (endFmt) return endFmt;
+  return 'Time not recorded';
+}
+
+function normalizeDetailedSession(entry, originalIndex) {
+  const dateInfo = parseClassDateInfo(entry?.date || entry?.class_date);
+  const timeText = formatTimeRange(entry?.start_time, entry?.end_time);
+  const startMins = parseMinutesFromTime(entry?.start_time);
+
+  // Determine exact status: handles backend normalized {attended, status_code, status_label} OR raw strings
+  let statusCode = entry?.status_code ? String(entry.status_code).trim().toUpperCase() : '';
+  let statusLabel = entry?.status_label ? String(entry.status_label).trim() : '';
+  let state = 'other'; // 'present' | 'absent' | 'other'
+
+  if (entry?.attended === true || statusCode === 'P' || statusCode === 'PRESENT') {
+    state = 'present';
+    statusCode = 'P';
+    statusLabel = 'Present';
+  } else if (entry?.attended === false || statusCode === 'A' || statusCode === 'ABSENT') {
+    state = 'absent';
+    statusCode = 'A';
+    statusLabel = 'Absent';
+  } else if (typeof entry?.attended === 'string') {
+    const rawU = entry.attended.trim().toUpperCase();
+    if (rawU === 'P' || rawU === 'PRESENT') {
+      state = 'present';
+      statusCode = 'P';
+      statusLabel = 'Present';
+    } else if (rawU === 'A' || rawU === 'ABSENT') {
+      state = 'absent';
+      statusCode = 'A';
+      statusLabel = 'Absent';
+    } else {
+      statusCode = rawU || '-';
+      statusLabel = entry.attended.trim() || 'Not Marked';
+    }
+  } else {
+    if (!statusCode) statusCode = '-';
+    if (!statusLabel) statusLabel = 'Not Marked';
+  }
+
+  return {
+    dateDisplay: dateInfo.display,
+    weekday: dateInfo.weekday,
+    sortKey: (dateInfo.sortTs * 1440) + startMins,
+    originalIndex,
+    timeText,
+    state,
+    statusCode,
+    statusLabel
+  };
+}
+
+function openCourseDetailModal(courseIndex) {
+  if (!currentAttendanceData || !currentAttendanceData.courses) return;
+  const c = currentAttendanceData.courses[courseIndex];
+  if (!c) return;
+
+  activeDetailCourseIndex = courseIndex;
+  detailFilterMode = 'all';
+  detailSortNewestFirst = true;
+  renderCourseDetailModal();
+
+  if (attendanceDetailModal) {
+    attendanceDetailModal.classList.remove('hidden');
+    attendanceDetailModal.classList.add('flex');
+    document.body.style.overflow = 'hidden';
+  }
+}
+
+function closeCourseDetailModal() {
+  if (!attendanceDetailModal) return;
+  attendanceDetailModal.classList.add('hidden');
+  attendanceDetailModal.classList.remove('flex');
+  document.body.style.overflow = '';
+  activeDetailCourseIndex = null;
+}
+
+function renderCourseDetailModal() {
+  if (activeDetailCourseIndex === null || !currentAttendanceData) return;
+  const c = currentAttendanceData.courses[activeDetailCourseIndex];
+  if (!c) return;
+
+  const target = parseFloat(simTargetPercent?.value || targetPercentSelect?.value) || 85.0;
+  const attended = c.classes_attended || 0;
+  const held = c.classes_held || 0;
+  const missed = Math.max(0, held - attended);
+  const pct = c.exact_percentage ?? (held > 0 ? (attended / held) * 100 : 0.0);
+
+  const statusInfo = getAttendanceStatus(pct, target);
+  const targetInfo = calcMetrics(attended, held, target);
+
+  // Header metadata
+  const isLab = (c.course_type || '').toLowerCase() === 'lab';
+  if (detailCourseTypeBadge) {
+    detailCourseTypeBadge.className = isLab
+      ? 'px-2 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-700 uppercase'
+      : 'px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-700 uppercase';
+    detailCourseTypeBadge.textContent = isLab ? 'Lab' : 'Theory';
+  }
+  if (detailCourseCode) detailCourseCode.textContent = c.course_code || '';
+  if (detailStatusBadge) {
+    detailStatusBadge.className = `px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusInfo.badgeClass}`;
+    detailStatusBadge.textContent = statusInfo.label;
+  }
+  if (detailModalTitle) detailModalTitle.textContent = c.course_name || c.course_code || 'Course Details';
+  if (detailFacultyName) detailFacultyName.textContent = `Faculty: ${c.faculty_name || 'N/A'}`;
+
+  // Summary Boxes
+  if (detailPresentCount) detailPresentCount.textContent = attended;
+  if (detailAbsentCount) detailAbsentCount.textContent = missed;
+  if (detailTotalFraction) detailTotalFraction.textContent = `${attended}/${held}`;
+  if (detailPctValue) {
+    detailPctValue.textContent = `${pct.toFixed(2)}%`;
+    detailPctValue.className = `text-base sm:text-lg font-extrabold ${statusInfo.textClass}`;
+  }
+
+  // Target Advice Banner
+  if (detailAdviceBanner) {
+    if (held === 0) {
+      detailAdviceBanner.className = 'px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-500 dark:text-slate-300 flex items-center gap-1.5';
+      detailAdviceBanner.innerHTML = `<i class="fa-solid fa-circle-info"></i><span>No classes conducted yet for this course.</span>`;
+    } else if (targetInfo.achieved) {
+      detailAdviceBanner.className = 'px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 text-[11px] font-medium text-emerald-800 dark:text-emerald-200 flex items-center gap-1.5';
+      detailAdviceBanner.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-600 dark:text-emerald-400"></i><span>Safe for ${target}% target! You can miss <strong>${targetInfo.bunks_allowed}</strong> more class(es).</span>`;
+    } else {
+      detailAdviceBanner.className = 'px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 text-[11px] font-medium text-rose-800 dark:text-rose-200 flex items-center gap-1.5';
+      detailAdviceBanner.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-rose-600 dark:text-rose-400"></i><span>Attend <strong>${targetInfo.classes_needed}</strong> consecutive class(es) to reach ${target}%.</span>`;
+    }
+  }
+
+  // Normalize & order chronological sessions
+  const rawHistory = Array.isArray(c.detailed_history) ? c.detailed_history : [];
+  const normalized = rawHistory.map((item, idx) => normalizeDetailedSession(item, idx));
+  // Sort ascending first to assign chronological session #1..N reliably
+  normalized.sort((a, b) => (a.sortKey - b.sortKey) || (a.originalIndex - b.originalIndex));
+  normalized.forEach((s, idx) => { s.sessionNum = idx + 1; });
+
+  const presentLogsCount = normalized.filter(s => s.state === 'present').length;
+  const absentLogsCount = normalized.filter(s => s.state === 'absent').length;
+
+  if (detailFilterAllCount) detailFilterAllCount.textContent = normalized.length;
+  if (detailFilterPresentCount) detailFilterPresentCount.textContent = presentLogsCount;
+  if (detailFilterAbsentCount) detailFilterAbsentCount.textContent = absentLogsCount;
+
+  // Style active filter tabs
+  document.querySelectorAll('.detail-filter-btn').forEach(btn => {
+    const mode = btn.getAttribute('data-detail-filter');
+    if (mode === detailFilterMode) {
+      btn.className = 'detail-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold transition bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm';
+    } else {
+      btn.className = 'detail-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold transition text-slate-600 dark:text-slate-400 hover:text-slate-900';
+    }
+  });
+
+  if (detailSortLabel) {
+    detailSortLabel.textContent = detailSortNewestFirst ? 'Newest First' : 'Oldest First';
+  }
+
+  // Apply filter & sort direction
+  let displayList = normalized.filter(s => {
+    if (detailFilterMode === 'present') return s.state === 'present';
+    if (detailFilterMode === 'absent') return s.state === 'absent';
+    return true;
+  });
+  if (detailSortNewestFirst) {
+    displayList = displayList.slice().reverse();
+  }
+
+  // Render sessions
+  if (detailSessionsList) {
+    detailSessionsList.innerHTML = '';
+
+    if (normalized.length === 0) {
+      if (c.disable_view) {
+        detailSessionsList.innerHTML = `
+          <div class="text-center py-8 px-4 rounded-2xl border border-amber-200 bg-amber-50/70">
+            <i class="fa-solid fa-lock text-2xl text-amber-500 mb-2"></i>
+            <p class="text-xs sm:text-sm font-bold text-slate-800">Attendance Log Locked on Zudent</p>
+            <p class="text-[11px] text-slate-500 mt-1">Your institution has disabled session-by-session view (<code>disable_attendance_view</code>) for this subject on Zudent.</p>
+          </div>`;
+      } else {
+        detailSessionsList.innerHTML = `
+          <div class="text-center py-8 px-4 rounded-2xl border border-slate-200 bg-slate-50/80">
+            <i class="fa-regular fa-calendar-xmark text-2xl text-slate-400 mb-2"></i>
+            <p class="text-xs sm:text-sm font-bold text-slate-700">No Date-Wise Sessions Available</p>
+            <p class="text-[11px] text-slate-500 mt-1">Zudent has not published individual session dates for this course yet.</p>
+          </div>`;
+      }
+    } else if (displayList.length === 0) {
+      const emptyFilterMsg = detailFilterMode === 'absent'
+        ? 'No absences recorded! You attended every listed session.'
+        : 'No matching sessions found for this filter.';
+      detailSessionsList.innerHTML = `
+        <div class="text-center py-8 px-4 rounded-2xl border border-slate-200 bg-slate-50/80">
+          <i class="fa-solid fa-circle-check text-2xl text-emerald-500 mb-2"></i>
+          <p class="text-xs sm:text-sm font-semibold text-slate-700">${emptyFilterMsg}</p>
+        </div>`;
+    } else {
+      displayList.forEach(s => {
+        const row = document.createElement('div');
+        row.className = 'detail-session-row flex items-center justify-between gap-2.5 p-2.5 sm:px-3.5 sm:py-2.5 rounded-xl bg-white border border-slate-200/80 shadow-2xs';
+
+        let statusBadgeHtml = '';
+        if (s.state === 'present') {
+          statusBadgeHtml = `
+            <div class="flex items-center gap-1.5 flex-shrink-0">
+              <span class="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hidden sm:inline">Present</span>
+              <span class="w-7 h-7 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-700 font-extrabold text-xs flex items-center justify-center" title="Present">P</span>
+            </div>`;
+        } else if (s.state === 'absent') {
+          statusBadgeHtml = `
+            <div class="flex items-center gap-1.5 flex-shrink-0">
+              <span class="text-[11px] font-bold text-rose-700 dark:text-rose-400 hidden sm:inline">Absent</span>
+              <span class="w-7 h-7 rounded-full bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-700 font-extrabold text-xs flex items-center justify-center" title="Absent">A</span>
+            </div>`;
+        } else {
+          statusBadgeHtml = `
+            <div class="flex items-center gap-1.5 flex-shrink-0">
+              <span class="text-[11px] font-bold text-slate-600 dark:text-slate-300 hidden sm:inline">${escapeHtml(s.statusLabel)}</span>
+              <span class="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-extrabold text-xs flex items-center justify-center">${escapeHtml(s.statusCode)}</span>
+            </div>`;
+        }
+
+        const weekdayHtml = s.weekday
+          ? `<span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-600 dark:text-slate-300 border border-slate-200/80">${escapeHtml(s.weekday)}</span>`
+          : '';
+
+        const leftAccent = s.state === 'present'
+          ? 'bg-emerald-500'
+          : (s.state === 'absent' ? 'bg-rose-500' : 'bg-slate-400');
+
+        row.innerHTML = `
+          <div class="flex items-center gap-2.5 min-w-0 flex-1">
+            <span class="w-1 h-8 rounded-full ${leftAccent} flex-shrink-0"></span>
+            <span class="text-[10px] font-mono font-bold text-slate-400 w-6 text-center flex-shrink-0">#${s.sessionNum}</span>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-xs sm:text-sm font-bold text-slate-900">${escapeHtml(s.dateDisplay)}</span>
+                ${weekdayHtml}
+              </div>
+              <div class="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
+                <i class="fa-regular fa-clock text-[10px] text-slate-400"></i>
+                <span>${escapeHtml(s.timeText)}</span>
+              </div>
+            </div>
+          </div>
+          ${statusBadgeHtml}
+        `;
+        detailSessionsList.appendChild(row);
+      });
+    }
+  }
+
+  // Footer
+  if (detailFooterMeta) {
+    if (normalized.length > 0 && normalized.length !== held) {
+      detailFooterMeta.textContent = `${normalized.length} dated • Total: ${attended}/${held}`;
+    } else {
+      detailFooterMeta.textContent = `${normalized.length} sessions • Zudent log`;
+    }
+  }
+  if (detailFooterTotal) {
+    detailFooterTotal.textContent = `${attended} / ${held} (${pct.toFixed(2)}%)`;
+  }
+}
+
+// Delegated listeners for clicking the top-right "Details" button on any subject block
+[coursesTableBody, mobileCoursesBody].forEach(container => {
+  if (!container) return;
+  container.addEventListener('click', (e) => {
+    const btn = e.target.closest('.course-detail-btn');
+    if (!btn) return;
+    const idx = parseInt(btn.getAttribute('data-course-index'), 10);
+    if (!Number.isNaN(idx)) {
+      openCourseDetailModal(idx);
+    }
+  });
+});
+
+// Modal close, filter & sort listeners
+if (closeDetailModalBtn) {
+  closeDetailModalBtn.addEventListener('click', closeCourseDetailModal);
+}
+if (attendanceDetailModal) {
+  attendanceDetailModal.addEventListener('click', (e) => {
+    if (e.target === attendanceDetailModal) closeCourseDetailModal();
+  });
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && attendanceDetailModal && !attendanceDetailModal.classList.contains('hidden')) {
+    closeCourseDetailModal();
+  }
+});
+document.querySelectorAll('.detail-filter-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    detailFilterMode = btn.getAttribute('data-detail-filter') || 'all';
+    renderCourseDetailModal();
+  });
+});
+if (detailSortBtn) {
+  detailSortBtn.addEventListener('click', () => {
+    detailSortNewestFirst = !detailSortNewestFirst;
+    renderCourseDetailModal();
+  });
 }
 
 function escapeHtml(str) {
