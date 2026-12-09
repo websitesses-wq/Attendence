@@ -23,7 +23,14 @@ const form = document.getElementById('attendanceForm');
 const emailInput = document.getElementById('studentEmail');
 const passwordInput = document.getElementById('studentPassword');
 const togglePasswordBtn = document.getElementById('togglePassword');
+const emailFieldGroup = document.getElementById('emailFieldGroup');
+const passwordFieldGroup = document.getElementById('passwordFieldGroup');
+const loginTargetGroup = document.getElementById('loginTargetGroup');
 const targetPercentSelect = document.getElementById('targetPercent');
+const headerTargetBtn = document.getElementById('headerTargetBtn');
+const headerTargetValue = document.getElementById('headerTargetValue');
+const targetPickerModal = document.getElementById('targetPickerModal');
+const closeTargetPickerBtn = document.getElementById('closeTargetPickerBtn');
 const submitBtn = document.getElementById('submitBtn');
 const demoBtn = document.getElementById('demoBtn');
 
@@ -193,7 +200,57 @@ function calcMetrics(attended, held, target) {
   }
 }
 
-// ── Unified Live Target Controller (Synchronizes Top & Simulator Selectors) ───
+// ── Target Picker Modal & Post-Login Taskbar Transition ───────────────────────
+function renderTargetPickerActiveState(activeTarget) {
+  const valStr = String(parseInt(activeTarget, 10) || 85);
+  document.querySelectorAll('.target-picker-option').forEach(btn => {
+    const isMatch = btn.getAttribute('data-target-val') === valStr;
+    if (isMatch) {
+      btn.className = 'target-picker-option w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-blue-500 bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md transition text-left';
+    } else {
+      btn.className = 'target-picker-option w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/70 hover:bg-blue-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 transition text-left';
+    }
+  });
+}
+
+function openTargetPickerModal() {
+  if (!targetPickerModal) return;
+  const activeTarget = parseFloat(simTargetPercent?.value || targetPercentSelect?.value) || 85;
+  renderTargetPickerActiveState(activeTarget);
+  targetPickerModal.classList.remove('hidden');
+  targetPickerModal.classList.add('flex');
+  document.body.style.overflow = 'hidden';
+  if (scrollTopBtn) scrollTopBtn.classList.add('hidden');
+}
+
+function closeTargetPickerModal() {
+  if (!targetPickerModal) return;
+  targetPickerModal.classList.add('hidden');
+  targetPickerModal.classList.remove('flex');
+  document.body.style.overflow = '';
+  if (scrollTopBtn) scrollTopBtn.classList.toggle('hidden', window.scrollY < 320);
+}
+
+function activatePostLoginTargetControl(target) {
+  if (loginTargetGroup) loginTargetGroup.classList.add('hidden');
+  if (emailFieldGroup) {
+    emailFieldGroup.classList.remove('md:col-span-4');
+    emailFieldGroup.classList.add('md:col-span-5');
+  }
+  if (passwordFieldGroup) {
+    passwordFieldGroup.classList.remove('md:col-span-3');
+    passwordFieldGroup.classList.add('md:col-span-4');
+  }
+  if (headerTargetBtn) {
+    headerTargetBtn.classList.remove('hidden');
+    headerTargetBtn.classList.add('inline-flex');
+  }
+  if (headerTargetValue) {
+    headerTargetValue.textContent = `${parseInt(target, 10) || 85}%`;
+  }
+}
+
+// ── Unified Live Target Controller (Synchronizes Login, Taskbar & Simulator) ──
 function setTargetPercentage(val) {
   const newTarget = parseFloat(val) || 85.0;
   if (targetPercentSelect && targetPercentSelect.value !== String(newTarget)) {
@@ -202,6 +259,11 @@ function setTargetPercentage(val) {
   if (simTargetPercent && simTargetPercent.value !== String(newTarget)) {
     simTargetPercent.value = String(newTarget);
   }
+  if (headerTargetValue) {
+    headerTargetValue.textContent = `${parseInt(newTarget, 10)}%`;
+  }
+  renderTargetPickerActiveState(newTarget);
+
   if (currentAttendanceData) {
     renderAttendanceData(currentAttendanceData, newTarget);
     alignAttendedToTarget();
@@ -223,6 +285,27 @@ if (simTargetPercent) {
     setTargetPercentage(e.target.value);
   });
 }
+
+if (headerTargetBtn) {
+  headerTargetBtn.addEventListener('click', openTargetPickerModal);
+}
+if (closeTargetPickerBtn) {
+  closeTargetPickerBtn.addEventListener('click', closeTargetPickerModal);
+}
+if (targetPickerModal) {
+  targetPickerModal.addEventListener('click', (e) => {
+    if (e.target === targetPickerModal) closeTargetPickerModal();
+  });
+}
+document.querySelectorAll('.target-picker-option').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const val = btn.getAttribute('data-target-val');
+    if (val) {
+      setTargetPercentage(val);
+      closeTargetPickerModal();
+    }
+  });
+});
 
 // Toggle Password Visibility
 togglePasswordBtn.addEventListener('click', () => {
@@ -389,6 +472,7 @@ function renderAttendanceData(data, target) {
   currentAttendanceData = data;
   emptyState.classList.add('hidden');
   resultsSection.classList.remove('hidden');
+  activatePostLoginTargetControl(target);
 
   const profile = data.student_profile || {};
   const summary = data.overall_summary || {};
@@ -1389,6 +1473,9 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (attendanceDetailModal && !attendanceDetailModal.classList.contains('hidden')) {
       closeCourseDetailModal();
+    }
+    if (targetPickerModal && !targetPickerModal.classList.contains('hidden')) {
+      closeTargetPickerModal();
     }
     const eqModal = document.getElementById('eduQuoteModal');
     if (eqModal && !eqModal.classList.contains('hidden')) {

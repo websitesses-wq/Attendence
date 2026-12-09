@@ -121,12 +121,22 @@
     }
     body.dark #errorMessage { color: #fca5a5 !important; }
 
-    /* ── Attendance Details Modal & Silent Quote Modal ── */
+    /* ── Attendance Details Modal, Target Picker & Silent Quote Modal ── */
     #attendanceDetailModal {
       z-index: 10050 !important;
     }
+    #targetPickerModal {
+      z-index: 10055 !important;
+    }
     #eduQuoteModal {
       z-index: 10060 !important;
+    }
+    body.dark #targetPickerPanel {
+      background-color: #0f172a !important;
+      border-color: rgba(255, 255, 255, 0.1) !important;
+    }
+    body.dark #targetPickerHeader {
+      border-color: rgba(255, 255, 255, 0.08) !important;
     }
     #appLogoTrigger {
       user-select: none;
@@ -155,16 +165,28 @@
       74% { box-shadow: 0 2px 8px rgba(79, 70, 229, 0.25), 0 0 0 3px rgba(99, 102, 241, 0.22); }
       92% { box-shadow: 0 1px 2px rgba(79, 70, 229, 0.10), 0 0 0 6px rgba(99, 102, 241, 0); }
     }
+    @keyframes headerTargetHalo {
+      0%, 64%, 100% { box-shadow: 0 1px 3px rgba(59, 130, 246, 0.25), 0 0 0 0 rgba(96, 165, 250, 0); }
+      74% { box-shadow: 0 2px 10px rgba(96, 165, 250, 0.45), 0 0 0 3px rgba(96, 165, 250, 0.35); }
+      92% { box-shadow: 0 1px 3px rgba(59, 130, 246, 0.20), 0 0 0 6px rgba(96, 165, 250, 0); }
+    }
     .course-detail-btn {
       cursor: pointer;
       animation: tapVibrateNudge 2.4s ease-in-out infinite, tapHaloPulse 2.4s ease-in-out infinite;
       will-change: transform, box-shadow;
     }
-    .course-detail-btn:hover {
+    .header-target-btn {
+      cursor: pointer;
+      animation: tapVibrateNudge 2.4s ease-in-out infinite, headerTargetHalo 2.4s ease-in-out infinite;
+      will-change: transform, box-shadow;
+    }
+    .course-detail-btn:hover,
+    .header-target-btn:hover {
       animation: none;
       transform: translateY(-1px) scale(1.02);
     }
-    .course-detail-btn:active {
+    .course-detail-btn:active,
+    .header-target-btn:active {
       animation: none;
       transform: scale(0.95);
     }
@@ -229,7 +251,7 @@
 
   <!-- ── Navigation Bar (Fixed Top: Never Disappears on PC or Phone/Android) ── -->
   <header id="mainHeader" class="bg-gradient-to-r from-slate-900/95 via-brand-900/95 to-indigo-950/95 text-white shadow-lg fixed top-0 left-0 right-0 w-full z-50">
-    <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3.5 flex items-center justify-between gap-2">
+    <div class="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 py-2.5 sm:py-3.5 flex items-center justify-between gap-1.5 sm:gap-2">
 
       <!-- Left: Logo & Title -->
       <div id="appLogoTrigger" class="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -248,12 +270,20 @@
         </div>
       </div>
 
-      <!-- Right: DEV Credit Tag + Target link (Desktop) + Theme Toggle -->
-      <div class="flex items-center gap-1.5 sm:gap-3 flex-shrink-0">
+      <!-- Right: Post-Login Target % Pill + DEV Credit Tag + Target link (Desktop) + Theme Toggle -->
+      <div class="flex items-center gap-1.5 sm:gap-2.5 flex-shrink-0">
+        <!-- Post-Login Compact Target % Selector (Revealed only after login; number + arrow only) -->
+        <button type="button" id="headerTargetBtn"
+          class="hidden header-target-btn items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg bg-blue-500/25 hover:bg-blue-500/35 border border-blue-400/50 text-white text-[11px] sm:text-xs font-extrabold shadow-sm flex-shrink-0"
+          aria-label="Change target percentage">
+          <span id="headerTargetValue">85%</span>
+          <i class="fa-solid fa-chevron-down text-[8.5px] sm:text-[9px] text-blue-200"></i>
+        </button>
+
         <!-- DEV Credit Capsule Tag (Medium Highlighted: instantly noticed, elegant) -->
-        <div class="dev-credit-nav flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-500/20 border border-indigo-400/35 shadow-sm" title="Developer: V SUSSHANTH">
-          <span class="text-[9.5px] sm:text-[10px] font-semibold text-slate-300 uppercase tracking-wider">DEV:</span>
-          <span class="dev-name font-extrabold text-[11px] sm:text-[12px] tracking-wide">V SUSSHANTH</span>
+        <div class="dev-credit-nav flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg bg-indigo-500/20 border border-indigo-400/35 shadow-sm" title="Developer: V SUSSHANTH">
+          <span class="text-[9px] sm:text-[10px] font-semibold text-slate-300 uppercase tracking-wider">DEV:</span>
+          <span class="dev-name font-extrabold text-[10.5px] sm:text-[12px] tracking-wide">V SUSSHANTH</span>
         </div>
 
         <!-- Target Link (Shown on Desktop, clean on mobile) -->
@@ -295,7 +325,7 @@
         <form id="attendanceForm" class="mt-4 sm:mt-6 flex flex-col gap-3 md:grid md:grid-cols-12 md:items-end">
 
           <!-- Email Field -->
-          <div class="md:col-span-4">
+          <div id="emailFieldGroup" class="md:col-span-4">
             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
               <i class="fa-regular fa-envelope mr-1 text-slate-400"></i> Student Email
             </label>
@@ -309,7 +339,7 @@
             </div>
 
           <!-- Password Field -->
-          <div class="md:col-span-3">
+          <div id="passwordFieldGroup" class="md:col-span-3">
             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
               <i class="fa-solid fa-lock mr-1 text-slate-400"></i> Password
             </label>
@@ -331,8 +361,8 @@
             </div>
           </div>
 
-          <!-- Target Threshold: Kept right here, default 85, auto-updates all calculations -->
-          <div class="md:col-span-2">
+          <!-- Target Threshold: Shown before login; disappears into top taskbar after login -->
+          <div id="loginTargetGroup" class="md:col-span-2">
             <div class="flex items-center justify-between mb-1">
               <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider">
                 <i class="fa-solid fa-bullseye mr-1 text-slate-400"></i> Target %
@@ -842,6 +872,63 @@
     <i class="fa-solid fa-arrow-up text-sm"></i>
   </button>
 
+  <!-- Blurred-Sides Centered Target % Picker Modal (Triggered by Top Taskbar Pill) -->
+  <div id="targetPickerModal" class="fixed inset-0 bg-slate-950/65 backdrop-blur-md hidden items-center justify-center p-4 no-print" role="dialog" aria-modal="true" aria-labelledby="targetPickerTitle">
+    <div id="targetPickerPanel" class="modal-animate-in bg-white border border-slate-200 rounded-2xl shadow-2xl max-w-sm w-full overflow-hidden">
+      <div id="targetPickerHeader" class="px-4 py-3 border-b border-slate-200/80 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <div class="w-7 h-7 rounded-lg bg-blue-100 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center text-xs">
+            <i class="fa-solid fa-bullseye"></i>
+          </div>
+          <h3 id="targetPickerTitle" class="text-sm font-extrabold text-slate-900">Select Target %</h3>
+        </div>
+        <button type="button" id="closeTargetPickerBtn"
+          class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center transition"
+          aria-label="Close target selector">
+          <i class="fa-solid fa-xmark text-xs"></i>
+        </button>
+      </div>
+
+      <div id="targetPickerOptions" class="p-3 space-y-1.5">
+        <button type="button" data-target-val="60" class="target-picker-option w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border transition text-left">
+          <span class="font-extrabold text-sm tabular-nums">60%</span>
+          <span class="flex-1 border-b border-dotted border-current opacity-35 mx-1"></span>
+          <span class="text-xs font-semibold">(Lenient)</span>
+        </button>
+        <button type="button" data-target-val="65" class="target-picker-option w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border transition text-left">
+          <span class="font-extrabold text-sm tabular-nums">65%</span>
+          <span class="flex-1 border-b border-dotted border-current opacity-35 mx-1"></span>
+          <span class="text-xs font-semibold">(Relaxed)</span>
+        </button>
+        <button type="button" data-target-val="70" class="target-picker-option w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border transition text-left">
+          <span class="font-extrabold text-sm tabular-nums">70%</span>
+          <span class="flex-1 border-b border-dotted border-current opacity-35 mx-1"></span>
+          <span class="text-xs font-semibold">(Comfortable)</span>
+        </button>
+        <button type="button" data-target-val="75" class="target-picker-option w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border transition text-left">
+          <span class="font-extrabold text-sm tabular-nums">75%</span>
+          <span class="flex-1 border-b border-dotted border-current opacity-35 mx-1"></span>
+          <span class="text-xs font-semibold">(Standard)</span>
+        </button>
+        <button type="button" data-target-val="80" class="target-picker-option w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border transition text-left">
+          <span class="font-extrabold text-sm tabular-nums">80%</span>
+          <span class="flex-1 border-b border-dotted border-current opacity-35 mx-1"></span>
+          <span class="text-xs font-semibold">(Safe)</span>
+        </button>
+        <button type="button" data-target-val="85" class="target-picker-option w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border transition text-left">
+          <span class="font-extrabold text-sm tabular-nums">85%</span>
+          <span class="flex-1 border-b border-dotted border-current opacity-35 mx-1"></span>
+          <span class="text-xs font-semibold">(Mandatory)</span>
+        </button>
+        <button type="button" data-target-val="90" class="target-picker-option w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border transition text-left">
+          <span class="font-extrabold text-sm tabular-nums">90%</span>
+          <span class="flex-1 border-b border-dotted border-current opacity-35 mx-1"></span>
+          <span class="text-xs font-semibold">(Strict)</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Educational Purpose Quote Overlay (Revealed silently on logo long-press) -->
   <div id="eduQuoteModal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-sm hidden items-center justify-center p-4 no-print" role="dialog" aria-modal="true" aria-labelledby="eduQuoteText">
     <div id="eduQuoteCard" class="modal-animate-in bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-2xl shadow-2xl max-w-md w-full p-6 text-center space-y-4">
@@ -862,6 +949,6 @@
   </div>
 
   <!-- Application Script (Cache Busted to ensure instant update on all phones) -->
-  <script src="/app.js?v=3.2"></script>
+  <script src="/app.js?v=3.3"></script>
 </body>
 </html>
