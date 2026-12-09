@@ -5,18 +5,36 @@ let statusInterval = null;
 let isDemoSession = false;
 let allowProgrammaticCopy = false;
 
-// ── Dark Mode Toggle ──────────────────────────────────────────────────────────
-(function initDarkMode() {
+// ── Theme Switcher (Light Theme by Default; Toggleable Dark Mode) ───────────
+(function initThemeSwitcher() {
   const toggle = document.getElementById('themeToggle');
-  const body   = document.body;
+  const colorSchemeMeta = document.getElementById('colorSchemeMeta');
+  const body = document.body;
 
-  // Restore saved preference
-  if (localStorage.getItem('theme') === 'dark') body.classList.add('dark');
+  const applyTheme = (mode) => {
+    const isDark = mode === 'dark';
+    body.classList.toggle('dark', isDark);
+    document.documentElement.classList.toggle('dark', isDark);
+    if (colorSchemeMeta) {
+      colorSchemeMeta.setAttribute('content', isDark ? 'dark' : 'only light');
+    }
+    if (toggle) {
+      toggle.setAttribute('title', isDark ? 'Switch to light theme' : 'Switch to dark theme');
+      toggle.setAttribute('aria-pressed', String(isDark));
+    }
+  };
 
-  toggle.addEventListener('click', () => {
-    body.classList.toggle('dark');
-    localStorage.setItem('theme', body.classList.contains('dark') ? 'dark' : 'light');
-  });
+  // Always start in light theme unless user explicitly selected dark mode
+  const savedTheme = localStorage.getItem('qudent_theme');
+  applyTheme(savedTheme === 'dark' ? 'dark' : 'light');
+
+  if (toggle) {
+    toggle.addEventListener('click', () => {
+      const nextMode = body.classList.contains('dark') ? 'light' : 'dark';
+      applyTheme(nextMode);
+      localStorage.setItem('qudent_theme', nextMode);
+    });
+  }
 })();
 
 // DOM Elements
@@ -895,29 +913,6 @@ function initSimulator(courses, summary, target) {
     simCourseSelect.addEventListener('change', () => {
       alignAttendedToTarget();
       updateSimulator();
-    });
-
-    // Quick one-tap scenario presets
-    document.querySelectorAll('.sim-preset-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        if (!currentAttendanceData) return;
-        const preset = btn.getAttribute('data-sim-preset');
-        const held = parseInt(simUpcomingHeld.value, 10) || 1;
-        simUpcomingAttended.max = held;
-        if (preset === 'all') {
-          simUpcomingAttended.value = held;
-          updateSimulator();
-        } else if (preset === 'miss1') {
-          simUpcomingAttended.value = Math.max(0, held - 1);
-          updateSimulator();
-        } else if (preset === 'miss2') {
-          simUpcomingAttended.value = Math.max(0, held - 2);
-          updateSimulator();
-        } else if (preset === 'target') {
-          alignAttendedToTarget();
-          updateSimulator();
-        }
-      });
     });
 
     simListenersAttached = true;

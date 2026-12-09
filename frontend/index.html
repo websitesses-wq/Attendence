@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta id="colorSchemeMeta" name="color-scheme" content="only light">
   <title>Qudent Attendance Analyzer &amp; Accurate Percentage Calculator</title>
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -70,7 +71,9 @@
       .print-shadow-none { box-shadow: none !important; border: 1px solid #ddd !important; }
     }
 
-    /* ── Dark Mode ── */
+    /* ── Theme System (Light Default, User-Toggleable Dark Mode) ── */
+    :root { color-scheme: only light; }
+    html.dark, body.dark { color-scheme: dark; }
     body.dark { background-color: #0b0f19; color: #e2e8f0; }
     body.dark .glass-card { background: rgba(17, 24, 39, 0.97); border-color: rgba(255, 255, 255, 0.08); }
     body.dark input, body.dark select { background-color: #1f293d !important; border-color: #374151 !important; color: #f1f5f9 !important; }
@@ -111,15 +114,13 @@
 
     /* Dark Mode Overrides for Secondary Buttons & Empty/Alert Boxes */
     body.dark #demoBtn,
-    body.dark #courseSortBtn,
-    body.dark .sim-preset-btn {
+    body.dark #courseSortBtn {
       background-color: #1e293b !important;
       border-color: #334155 !important;
       color: #e2e8f0 !important;
     }
     body.dark #demoBtn:hover,
-    body.dark #courseSortBtn:hover,
-    body.dark .sim-preset-btn:hover {
+    body.dark #courseSortBtn:hover {
       background-color: #334155 !important;
     }
     body.dark #emptyStateIcon {
@@ -757,17 +758,6 @@
               </div>
               <input type="range" id="simUpcomingAttended" min="0" max="10" value="8" class="w-full accent-emerald-600 h-2">
             </div>
-
-            <!-- One-Tap Quick Scenario Presets -->
-            <div class="pt-1">
-              <span class="text-[10px] uppercase font-bold text-slate-400 tracking-wider block mb-1.5">Quick Scenarios</span>
-              <div class="flex flex-wrap gap-1.5">
-                <button type="button" data-sim-preset="all" class="sim-preset-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[11px] font-semibold text-slate-700 transition">Attend All</button>
-                <button type="button" data-sim-preset="miss1" class="sim-preset-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[11px] font-semibold text-slate-700 transition">Miss 1</button>
-                <button type="button" data-sim-preset="miss2" class="sim-preset-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[11px] font-semibold text-slate-700 transition">Miss 2</button>
-                <button type="button" data-sim-preset="target" class="sim-preset-btn px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/20 dark:hover:bg-blue-500/30 border border-blue-200 dark:border-blue-500/35 text-[11px] font-bold text-blue-700 dark:text-blue-300 transition">Match Target</button>
-              </div>
-            </div>
           </div>
 
           <!-- Simulation Projection Output Card -->
@@ -1004,6 +994,6 @@
   </div>
 
   <!-- Application Script (Cache Busted to ensure instant update on all phones) -->
-  <script src="/app.js?v=3.4"></script>
+  <script src="/app.js?v=3.5"></script>
 </body>
 </html>
