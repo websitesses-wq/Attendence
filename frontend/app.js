@@ -86,7 +86,6 @@ const detailPresentCount = document.getElementById('detailPresentCount');
 const detailAbsentCount = document.getElementById('detailAbsentCount');
 const detailTotalFraction = document.getElementById('detailTotalFraction');
 const detailPctValue = document.getElementById('detailPctValue');
-const detailAdviceBanner = document.getElementById('detailAdviceBanner');
 const detailFilterAllCount = document.getElementById('detailFilterAllCount');
 const detailFilterPresentCount = document.getElementById('detailFilterPresentCount');
 const detailFilterAbsentCount = document.getElementById('detailFilterAbsentCount');
@@ -382,6 +381,22 @@ function renderAttendanceData(data, target) {
   initSimulator(courses, summary, target);
 }
 
+function buildDetailButtonHtml(idx, courseLabel, compact) {
+  const sizeCls = compact
+    ? 'px-2.5 py-1 text-[10.5px] gap-1'
+    : 'px-3 py-1.5 text-xs gap-1.5';
+  const iconCls = compact ? 'text-[10.5px]' : 'text-xs';
+  return `<button type="button"
+    data-course-index="${idx}"
+    class="course-detail-btn inline-flex items-center ${sizeCls} rounded-lg bg-gradient-to-r from-indigo-50 to-blue-50 hover:from-indigo-100 hover:to-blue-100 text-indigo-700 dark:from-indigo-500/25 dark:to-blue-500/25 dark:hover:from-indigo-500/35 dark:hover:to-blue-500/35 dark:text-indigo-200 border border-indigo-300/80 dark:border-indigo-400/40 font-bold transition shadow-xs whitespace-nowrap"
+    title="Tap to view attendance details (dates, present &amp; absent)"
+    aria-label="Tap for details: ${escapeHtml(courseLabel)}">
+    <i class="fa-regular fa-hand-pointer ${iconCls}"></i>
+    <span>Tap for Details</span>
+    <i class="fa-solid fa-chevron-right text-[8.5px] opacity-75"></i>
+  </button>`;
+}
+
 // ── Desktop Table View ────────────────────────────────────────────────────────
 function renderCoursesTable(courses, target) {
   coursesTableBody.innerHTML = '';
@@ -453,14 +468,7 @@ function renderCoursesTable(courses, target) {
         ${adviceHtml}
       </td>
       <td class="py-3 px-4 text-right align-top">
-        <button type="button"
-          data-course-index="${idx}"
-          class="course-detail-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 active:scale-95 text-indigo-700 dark:bg-indigo-500/20 dark:hover:bg-indigo-500/30 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-400/30 text-xs font-bold transition shadow-xs whitespace-nowrap"
-          title="View attendance details (dates, present &amp; absent)"
-          aria-label="View attendance details for ${escapeHtml(c.course_name || c.course_code)}">
-          <i class="fa-regular fa-calendar-check"></i>
-          <span>Details</span>
-        </button>
+        ${buildDetailButtonHtml(idx, c.course_name || c.course_code, false)}
       </td>
     `;
     coursesTableBody.appendChild(tr);
@@ -523,14 +531,7 @@ function renderMobileCards(courses, target) {
           <div class="text-[10.5px] text-slate-400 font-mono mt-0.5 truncate">${escapeHtml(c.course_code)} &bull; ${escapeHtml(c.faculty_name || 'N/A')}</div>
         </div>
         <div class="flex flex-col items-end gap-1.5 flex-shrink-0">
-          <button type="button"
-            data-course-index="${idx}"
-            class="course-detail-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 active:scale-95 text-indigo-700 dark:bg-indigo-500/20 dark:hover:bg-indigo-500/30 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-400/30 text-[10.5px] font-bold transition shadow-xs"
-            title="View attendance details (dates, present &amp; absent)"
-            aria-label="View attendance details for ${escapeHtml(c.course_name || c.course_code)}">
-            <i class="fa-regular fa-calendar-check text-[11px]"></i>
-            <span>Details</span>
-          </button>
+          ${buildDetailButtonHtml(idx, c.course_name || c.course_code, true)}
           <div class="flex items-center gap-1">
             ${typeIcon}
             ${statusBadge}
@@ -1036,7 +1037,6 @@ function renderCourseDetailModal() {
   const pct = c.exact_percentage ?? (held > 0 ? (attended / held) * 100 : 0.0);
 
   const statusInfo = getAttendanceStatus(pct, target);
-  const targetInfo = calcMetrics(attended, held, target);
 
   // Header metadata
   const isLab = (c.course_type || '').toLowerCase() === 'lab';
@@ -1054,27 +1054,13 @@ function renderCourseDetailModal() {
   if (detailModalTitle) detailModalTitle.textContent = c.course_name || c.course_code || 'Course Details';
   if (detailFacultyName) detailFacultyName.textContent = `Faculty: ${c.faculty_name || 'N/A'}`;
 
-  // Summary Boxes
+  // Summary Boxes (Present, Absent, Total & Present Percentage only)
   if (detailPresentCount) detailPresentCount.textContent = attended;
   if (detailAbsentCount) detailAbsentCount.textContent = missed;
   if (detailTotalFraction) detailTotalFraction.textContent = `${attended}/${held}`;
   if (detailPctValue) {
     detailPctValue.textContent = `${pct.toFixed(2)}%`;
     detailPctValue.className = `text-base sm:text-lg font-extrabold ${statusInfo.textClass}`;
-  }
-
-  // Target Advice Banner
-  if (detailAdviceBanner) {
-    if (held === 0) {
-      detailAdviceBanner.className = 'px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-500 dark:text-slate-300 flex items-center gap-1.5';
-      detailAdviceBanner.innerHTML = `<i class="fa-solid fa-circle-info"></i><span>No classes conducted yet for this course.</span>`;
-    } else if (targetInfo.achieved) {
-      detailAdviceBanner.className = 'px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 text-[11px] font-medium text-emerald-800 dark:text-emerald-200 flex items-center gap-1.5';
-      detailAdviceBanner.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-600 dark:text-emerald-400"></i><span>Safe for ${target}% target! You can miss <strong>${targetInfo.bunks_allowed}</strong> more class(es).</span>`;
-    } else {
-      detailAdviceBanner.className = 'px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 text-[11px] font-medium text-rose-800 dark:text-rose-200 flex items-center gap-1.5';
-      detailAdviceBanner.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-rose-600 dark:text-rose-400"></i><span>Attend <strong>${targetInfo.classes_needed}</strong> consecutive class(es) to reach ${target}%.</span>`;
-    }
   }
 
   // Normalize & order chronological sessions

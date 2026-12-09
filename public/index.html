@@ -80,6 +80,34 @@
       animation: modalSlideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
+    /* ── Tactile Vibrate Nudge for "Tap for Details" Button ── */
+    @keyframes tapVibrateNudge {
+      0%, 66%, 100% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+      71% { transform: translate3d(-1.5px, 0, 0) rotate(-1.4deg) scale(1.02); }
+      76% { transform: translate3d(1.5px, 0, 0) rotate(1.4deg) scale(1.02); }
+      81% { transform: translate3d(-1.2px, 0, 0) rotate(-1deg) scale(1.015); }
+      86% { transform: translate3d(1.2px, 0, 0) rotate(1deg) scale(1.015); }
+      91% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+    }
+    @keyframes tapHaloPulse {
+      0%, 64%, 100% { box-shadow: 0 1px 2px rgba(79, 70, 229, 0.12), 0 0 0 0 rgba(99, 102, 241, 0); }
+      74% { box-shadow: 0 2px 8px rgba(79, 70, 229, 0.25), 0 0 0 3px rgba(99, 102, 241, 0.22); }
+      92% { box-shadow: 0 1px 2px rgba(79, 70, 229, 0.10), 0 0 0 6px rgba(99, 102, 241, 0); }
+    }
+    .course-detail-btn {
+      cursor: pointer;
+      animation: tapVibrateNudge 2.4s ease-in-out infinite, tapHaloPulse 2.4s ease-in-out infinite;
+      will-change: transform, box-shadow;
+    }
+    .course-detail-btn:hover {
+      animation: none;
+      transform: translateY(-1px) scale(1.02);
+    }
+    .course-detail-btn:active {
+      animation: none;
+      transform: scale(0.95);
+    }
+
     /* ── Theme Toggle Button ── */
     #themeToggle { position: relative; overflow: hidden; transition: background 0.3s; }
     #themeToggle .icon-moon,
@@ -648,14 +676,9 @@
             <span id="detailTotalFraction" class="text-base sm:text-lg font-extrabold text-blue-600 font-mono">0/0</span>
           </div>
           <div class="detail-stat-box bg-white rounded-xl p-2 border border-slate-200/80">
-            <span class="text-[9px] uppercase font-bold text-slate-400 block tracking-wider">Exact %</span>
+            <span class="text-[9px] uppercase font-bold text-slate-400 block tracking-wider">Present %</span>
             <span id="detailPctValue" class="text-base sm:text-lg font-extrabold text-slate-900">0.0%</span>
           </div>
-        </div>
-
-        <div id="detailAdviceBanner" class="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] font-medium text-emerald-800 flex items-center gap-1.5">
-          <i class="fa-solid fa-circle-check"></i>
-          <span>Safe! Can miss 0 class(es).</span>
         </div>
 
         <!-- Filter & Sort Bar -->
@@ -699,6 +722,6 @@
   </div>
 
   <!-- Application Script (Cache Busted to ensure instant update on all phones) -->
-  <script src="/app.js?v=2.9"></script>
+  <script src="/app.js?v=3.0"></script>
 </body>
 </html>
